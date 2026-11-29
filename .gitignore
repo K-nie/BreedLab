@@ -1,0 +1,10 @@
+.Rhistory
+.RData
+.Rproj.user/
+rsconnect/
+.DS_Store
+.Renviron
+.env.local
+data/local/
+*.sqlite
+node_modules/
