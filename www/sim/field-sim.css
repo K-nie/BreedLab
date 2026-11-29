@@ -1,0 +1,49 @@
+/* BreedLab field simulation: layout, notebook, toasts. Original design. */
+.fs-root { display: grid; grid-template-columns: minmax(0, 1fr) 330px; height: 100%; min-height: 560px;
+  font-family: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif; color: #1F2A24; background: #23402C; }
+.fs-scene { position: relative; overflow: hidden; touch-action: none; user-select: none; -webkit-user-select: none; }
+.fs-scene svg { width: 100%; height: 100%; display: block; }
+.fs-nb { background: #FBF8F1; border-left: 4px solid #8A5A2B; display: flex; flex-direction: column; min-height: 0; }
+.fs-nb-head { background: #2F6B3B; color: #fff; padding: 12px 16px; }
+.fs-nb-head small { display: block; letter-spacing: .08em; text-transform: uppercase; opacity: .8; font-size: 11px; }
+.fs-nb-head b { font-size: 16px; }
+.fs-nb-prog { padding: 10px 16px 4px; font-size: 12px; color: #55635A; display: flex; align-items: center; gap: 10px; }
+.fs-nb-bar { flex: 1; height: 8px; background: #E4DFD2; border-radius: 4px; overflow: hidden; }
+.fs-nb-bar i { display: block; height: 100%; background: #2F6B3B; transition: width .4s; }
+.fs-nb-title { padding: 4px 16px 6px; font-weight: 700; font-size: 15px; color: #2F6B3B; }
+.fs-nb-body { overflow-y: auto; padding: 0 12px 12px; flex: 1; }
+.fs-sub { display: flex; gap: 10px; padding: 8px 8px; border-radius: 8px; font-size: 13.5px; line-height: 1.4; margin-bottom: 4px; }
+.fs-sub .k { flex: 0 0 22px; height: 22px; border-radius: 50%; background: #2F4A39; color: #fff; display: grid; place-items: center; font-size: 12px; font-weight: 700; }
+.fs-sub.now { background: #F6C96B; }
+.fs-sub.done { color: #6B776F; }
+.fs-sub.done .k { background: #5E9B4C; }
+.fs-sub.done .k::after { content: "\2713"; }
+.fs-sub.done .k span { display: none; }
+.fs-nb-foot { border-top: 1px solid #E4DFD2; padding: 10px 12px; display: grid; gap: 8px; }
+.fs-btn { font: inherit; font-size: 13px; font-weight: 600; padding: 8px 12px; border-radius: 8px; border: 1px solid #2F6B3B; background: #2F6B3B; color: #fff; cursor: pointer; }
+.fs-btn.ghost { background: #fff; color: #2F6B3B; }
+.fs-btn:disabled { opacity: .45; cursor: default; }
+.fs-rec { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; font-size: 12px; }
+.fs-rec label { display: grid; gap: 3px; }
+.fs-rec input { font: inherit; font-size: 14px; padding: 6px 8px; border: 1px solid #C9C2B2; border-radius: 6px; width: 100%; box-sizing: border-box; }
+.fs-book { width: 100%; border-collapse: collapse; font-size: 12px; margin-top: 6px; font-variant-numeric: tabular-nums; }
+.fs-book th, .fs-book td { border-bottom: 1px solid #E4DFD2; padding: 3px 4px; text-align: right; }
+.fs-book th:first-child, .fs-book td:first-child { text-align: left; }
+.fs-ctrl { position: absolute; left: 12px; bottom: 12px; display: flex; gap: 6px; }
+.fs-ctrl button { font: inherit; font-size: 12px; font-weight: 600; background: #1F3327; color: #fff; border: 1px solid #9FB8A5; border-radius: 6px; padding: 6px 10px; cursor: pointer; }
+.fs-toast { position: absolute; top: 12px; left: 50%; transform: translate(-50%, -220%); visibility: hidden; max-width: min(560px, 92%); background: #fff;
+  border-radius: 10px; box-shadow: 0 8px 24px rgba(0,0,0,.25); padding: 10px 36px 10px 14px; font-size: 13.5px; line-height: 1.4;
+  border-left: 6px solid #B03A2E; transition: transform .25s ease; z-index: 5; }
+.fs-toast.show { transform: translate(-50%, 0); visibility: visible; }
+.fs-toast.good { border-left-color: #2F6B3B; }
+.fs-toast b { display: block; color: #B03A2E; margin-bottom: 2px; }
+.fs-toast.good b { color: #2F6B3B; }
+.fs-toast .x { position: absolute; right: 10px; top: 6px; cursor: pointer; font-size: 18px; color: #888; }
+.fs-hint { position: absolute; right: 12px; bottom: 12px; background: rgba(20,35,26,.85); color: #F6EFC4; font-size: 12px; padding: 6px 10px; border-radius: 6px; }
+.fs-fakecursor { position: absolute; width: 18px; height: 18px; margin: -2px 0 0 -2px; pointer-events: none; z-index: 9;
+  background: no-repeat url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 18 18'><path d='M2 1 L2 15 L6 11 L9 17 L11 16 L8 10 L14 10 Z' fill='white' stroke='black' stroke-width='1.2'/></svg>"); }
+@media (max-width: 760px) {
+  .fs-root { grid-template-columns: 1fr; grid-template-rows: auto auto; height: auto; }
+  .fs-scene { aspect-ratio: 900 / 640; }
+  .fs-nb { border-left: 0; border-top: 4px solid #8A5A2B; max-height: none; }
+}

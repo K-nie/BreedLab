@@ -1,0 +1,12 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BreedLab field simulation</title>
+<link rel="stylesheet" href="field-sim.css">
+<style>html,body{margin:0;height:100%;background:#23402C}#sim{height:100vh}</style>
+</head><body><div id="sim"></div>
+<script src="field-sim.js"></script>
+<script>
+  var q = new URLSearchParams(location.search);
+  window.SIM = BreedSim.mount(document.getElementById("sim"), { seed: +(q.get("seed") || 20261129), demoCursor: q.get("demo") === "1",
+    onComplete: function (d) { window.SIM_DATA = d; } });
+</script></body></html>
