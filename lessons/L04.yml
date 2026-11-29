@@ -2,10 +2,130 @@ id: L04
 number: 4
 title: Comparing means
 minutes: 150
-status: coming
-summary: 'LSD, Tukey and planned contrasts: which comparison answers your question, and when not to compare
-  at all.'
+status: ready
+summary: LSD, Tukey and planned contrasts; which comparison answers your question, and when not to compare
+  at all.
 goals:
 - Choose between LSD, Tukey and planned contrasts.
 - Avoid mean separation after a non-significant F-test.
 - Report a comparison in one clear sentence.
+sections:
+  - title: Key idea
+    body: |
+      A significant F-test says the treatments are not all the same. It does not say which ones
+      differ. The next step depends on the **question you planned to ask**:
+
+      - **Is each new variety better than the check?** Compare each entry with the check (LSD or
+        Dunnett's test).
+      - **Which of these few varieties differ from each other?** Compare all pairs with Tukey's test,
+        which keeps the chance of any false alarm at 5%.
+      - **Do the new varieties as a group beat the check? Does yield rise steadily with nitrogen?**
+        Use a **planned contrast**: a single comparison chosen before the trial.
+
+      Fertiliser rates, plant densities and other quantitative treatments are usually better described
+      by a **response curve** than by letters, because the question is "how much more yield for each
+      extra kilogram?", not "is 60 different from 90?".
+  - title: Theory
+    body: |
+      With error mean square MS<sub>E</sub>, its degrees of freedom df and *r* replicates:
+
+      <div class="bl-eq">LSD = t<sub>0.975, df</sub> × √(2 MS<sub>E</sub> / r)</div>
+
+      <div class="bl-eq">Tukey HSD = q<sub>0.95, t, df</sub> × √(MS<sub>E</sub> / r)</div>
+
+      where q is the studentised range for *t* means. HSD is larger than LSD, because it protects
+      against a false alarm across **all** pairs at once.
+
+      A **contrast** is a weighted sum of treatment means, L = Σ c<sub>i</sub> ȳ<sub>i</sub>, with
+      weights that add to zero. Its standard error and test are
+
+      <div class="bl-eq">SE(L) = √(MS<sub>E</sub> × Σ c<sub>i</sub>² / r) &nbsp;&nbsp;&nbsp; t = L / SE(L), on df error degrees of freedom</div>
+
+      The LSD is safe for comparisons planned in advance, or after a significant F-test (the
+      "protected" LSD). Using it for every pair among many treatments, after a non-significant F, makes
+      false alarms very likely: with 10 varieties there are 45 pairs, and about 2 of them will look
+      "significant" at 5% by chance alone.
+  - title: Worked example
+    body: |
+      Return to the maize trial of lesson 3: means B 5.100, A 4.725 and C 4.425 t/ha; MS<sub>E</sub> =
+      0.0619 on 6 df; r = 4. Suppose C is the farmers' check.
+
+      **LSD.** 2.447 × √(2 × 0.0619 / 4) = 0.43 t/ha. B is 0.675 above C (significant); A is 0.30
+      above C (not significant).
+
+      **Tukey.** q<sub>0.95, 3, 6</sub> = 4.339, so HSD = 4.339 × √(0.0619 / 4) = 0.54 t/ha. B − C =
+      0.675 is still significant; B − A = 0.375 and A − C = 0.30 are not.
+
+      **Planned contrast: new varieties against the check.** Weights A = ½, B = ½, C = −1. L = (4.725
+      + 5.100)/2 − 4.425 = 0.49 t/ha; SE = √(0.0619 × 1.5 / 4) = 0.152; t = 3.20 on 6 df, P = 0.019.
+      **On average, the two new varieties out-yielded the check by 0.49 t/ha (P = 0.019).** That one
+      sentence answers the breeder's question more directly than a row of letters.
+  - title: Pitfalls
+    body: |
+      - **Letters after a non-significant F.** If the F-test is not significant, do not go on to
+        separate means with an unprotected LSD.
+      - **Duncan's multiple range test.** Still common in theses, but its error rate is poorly
+        controlled; prefer Tukey for all pairs, LSD or Dunnett for comparisons with a check.
+      - **Letters for fertiliser rates.** For 0, 30, 60 and 90 kg N/ha, fit a response curve (linear or
+        quadratic) instead of asking which rates differ.
+      - **Comparing means that you chose because they look extreme.** Testing the best against the
+        worst after seeing the data is an all-pairs comparison in disguise; use Tukey.
+  - title: In practice
+    body: |
+      Write in your protocol which comparisons you will make. In the results, give the means with the
+      LSD or the standard error of a difference, name the test, and state the key comparisons in words
+      with their size and P value, for example "Hybrid H3 yielded 0.8 t/ha (18%) more than the check
+      (P = 0.01)".
+  - title: Read more
+    body: |
+      - Gomez KA, Gomez AA. *Statistical Procedures for Agricultural Research*, 2nd edn. Wiley, 1984,
+        chapter 5 (comparison between treatment means).
+      - Suza W, Lamkey K (eds). *Quantitative Methods for Plant Breeding*. Iowa State University
+        Digital Press, 2023. [Open textbook](https://iastate.pressbooks.pub/quantitativeplantbreeding/).
+quiz:
+  - q: The F-test for varieties gives P = 0.31. What should you do next?
+    choices:
+      - Report that the varieties did not differ significantly; do not separate means with letters
+      - Run an LSD test to find which varieties differ
+      - Run Duncan's test instead
+      - Remove the lowest replicate and test again
+    answer: 1
+    why: With no overall evidence of differences, pairwise testing mostly finds chance differences. Report the means with their standard error.
+  - q: You want to know which of 8 varieties differ from each other, with only a 5% chance of any false alarm. Which test fits?
+    choices:
+      - Tukey's HSD
+      - Unprotected LSD
+      - A planned contrast
+      - A t-test for each pair
+    answer: 1
+    why: Tukey controls the error rate across all pairs at once; LSD and separate t-tests do not.
+  - q: Which set of weights is a valid contrast comparing the mean of three new varieties with one check?
+    choices:
+      - 1/3, 1/3, 1/3, −1
+      - 1, 1, 1, 1
+      - 1, 1, 1, −1
+      - 1/3, 1/3, 1/3, 1
+    answer: 1
+    why: Contrast weights must add to zero; 1/3 + 1/3 + 1/3 − 1 = 0.
+  - q: Nitrogen was applied at 0, 40, 80 and 120 kg/ha. What is the best way to compare the rates?
+    choices:
+      - Fit a response curve of yield on nitrogen rate
+      - Tukey letters for the four rates
+      - LSD between each pair of rates
+      - Only compare 0 with 120
+    answer: 1
+    why: Rates are quantitative. A response curve describes how yield changes with each extra kilogram and finds the economic rate.
+  - q: MS error = 0.16, r = 4, 4 treatments and 12 error df (q = 4.20). What is Tukey's HSD?
+    choices:
+      - "0.84"
+      - "0.60"
+      - "1.19"
+      - "0.42"
+    answer: 1
+    why: HSD = 4.20 × √(0.16 / 4) = 4.20 × 0.2 = 0.84.
+lab: L04
+exercises:
+  - q: Write one sentence reporting the planned contrast in the worked example, as you would in a thesis.
+    a: "On average, the two new varieties yielded 0.49 t/ha more than the farmers' check (contrast t = 3.20, 6 df, P = 0.019)."
+  - q: With 10 varieties, how many pairwise comparisons are there, and about how many would be "significant" at 5% by chance alone if no variety truly differed?
+    a: 10 × 9 / 2 = 45 pairs; about 45 × 0.05 ≈ 2 would look significant by chance.

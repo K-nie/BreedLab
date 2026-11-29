@@ -34,3 +34,9 @@ body { background: #FBF9F4; }
 .bl-footer { margin-top: 2rem; padding: 1rem 0 1.5rem; color: #6b6b6b; font-size: .8rem; border-top: 1px solid #E4DED1; }
 .bl-goals li { margin-bottom: .2rem; }
 @media (max-width: 576px) { .bl-hero { padding: 1.1rem; } .bl-hero h1 { font-size: 1.4rem; } }
+
+/* Tables inside lesson text */
+.bl-reading table { margin: 0.6rem 0 1.1rem; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.bl-reading th, .bl-reading td { padding: 0.2rem 0.7rem 0.2rem 0; border-bottom: 1px solid #E3E0D6; text-align: left; vertical-align: top; }
+.bl-reading th { font-weight: 600; }
+.bl-q .shiny-input-container:has(input[type="number"]) input { max-width: 220px; }

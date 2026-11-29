@@ -14,7 +14,7 @@ lab_header <- function(title, attempt, id) {
 }
 
 register_labs <- function(input, output, session, con, learner, tick) {
-  att <- shiny::reactiveValues(L01 = 1, L02 = 1, L03 = 1)
+  att <- do.call(shiny::reactiveValues, stats::setNames(as.list(rep(1, length(LAB_IDS))), LAB_IDS))
   for (id in LAB_IDS) local({
     lid <- id
     shiny::observeEvent(input[[paste0("lab_new_", lid)]], { att[[lid]] <- att[[lid]] + 1 })
@@ -191,7 +191,7 @@ register_labs <- function(input, output, session, con, learner, tick) {
       bl_note(if (p["lsd"]) "good" else "bad", htmltools::strong("LSD. "),
         sprintf("LSD = %.3f x sqrt(2 x %.4f / %d) = %.3f.", x$t_value, a$ms_error, a$r, a$lsd)),
       bl_note(if (p["sig"]) "good" else "bad", htmltools::strong("Significance. "),
-        sprintf("F = %.2f with P = %s, so the varieties %s at 5%%.", a$f, format.pval(a$p, digits = 3, eps = 0.001),
+        sprintf("F = %.2f with P %s, so the varieties %s at 5%%.", a$f, pv(a$p),
           if (a$p < 0.05) "do differ" else "do not differ significantly")),
       bl_note(if (p["best"]) "good" else "bad", htmltools::strong("Best variety. "),
         sprintf("%s has the highest mean (%.2f). Varieties within one LSD (%.3f) of it are not significantly different from it.",
@@ -201,6 +201,210 @@ register_labs <- function(input, output, session, con, learner, tick) {
           x$re$re, x$re$re)),
       score_note(m$score, m$total)))
   })
+  # ---- Lab 4 -------------------------------------------------------------------------------
+  lab4 <- shiny::reactive({ shiny::req(learner()); lab4_trial(learner(), att$L04) })
+  output$lab_L04 <- shiny::renderUI({
+    x <- lab4(); a <- x$analysis
+    htmltools::tagList(
+      lab_header("Lab 4: which varieties beat the check?", att$L04, "L04"),
+      htmltools::p(sprintf(paste("Five new %s varieties (A to E) were compared with the farmers' check (F) in a",
+        "randomised complete block design with four blocks across the slope at %s. Your breeder's question, written",
+        "in the protocol before planting, was: which new varieties yield more than the check?"), x$station$crop, x$station$name)),
+      shiny::plotOutput("lab4_map", height = "240px"),
+      shiny::downloadButton("lab4_csv", "Download your data (CSV)", class = "btn-sm btn-outline-secondary mb-3"),
+      anova_html(a),
+      htmltools::p(class = "small", sprintf("Variety means (%s): %s", x$station$unit,
+        paste(sprintf("%s %.3f", names(x$means), x$means), collapse = ", "))),
+      htmltools::div(class = "bl-q",
+        shiny::radioButtons("lab4_sig", "Step 1. Is the F-test for varieties significant at 5%?",
+          choices = c("Yes" = "yes", "No" = "no"), selected = character(0), inline = TRUE),
+        htmltools::p(htmltools::strong("Step 2."), sprintf("Work out the LSD at 5%%. Here t = %.3f for %d error df.", x$t_value, a$df_error)),
+        shiny::numericInput("lab4_lsd", "LSD", value = NA, step = 0.001, width = "180px"),
+        shiny::checkboxGroupInput("lab4_above", paste("Step 3. Using the protected LSD, which new varieties yield",
+          "significantly more than the check? Tick none if you should not separate the means."),
+          choices = VARIETIES6[1:5], inline = TRUE),
+        htmltools::p(htmltools::strong("Step 4."), sprintf(paste("A colleague asks which of all six varieties differ",
+          "from each other. Work out Tukey's HSD at 5%%. The studentised range for 6 means and %d df is q = %.3f."),
+          a$df_error, x$q)),
+        shiny::numericInput("lab4_hsd", "Tukey HSD", value = NA, step = 0.001, width = "180px"),
+        htmltools::p(htmltools::strong("Step 5."), paste("Planned contrast: by how much did the five new varieties,",
+          "on average, out-yield the check? Use weights 1/5 for A to E and -1 for F.")),
+        shiny::numericInput("lab4_contrast", sprintf("Contrast L (%s)", x$station$unit), value = NA, step = 0.001, width = "180px")),
+      shiny::actionButton("lab4_check", "Mark my answers", class = "btn-primary"),
+      shiny::uiOutput("lab4_fb", class = "mt-3"))
+  })
+  output$lab4_map <- shiny::renderPlot(plot_field(lab4()$data), res = 96)
+  output$lab4_csv <- shiny::downloadHandler(filename = function() "my_variety_trial.csv",
+    content = function(file) utils::write.csv(lab4()$data[, c("plot", "row", "col", "block", "trt", "yield")], file, row.names = FALSE))
+  shiny::observeEvent(input$lab4_check, {
+    x <- lab4(); a <- x$analysis
+    m <- mark_lab4(x, input$lab4_sig, input$lab4_lsd, input$lab4_above, input$lab4_hsd, input$lab4_contrast)
+    record("L04", m$score, m$total); p <- m$points; sig <- a$p < 0.05
+    output$lab4_fb <- shiny::renderUI(htmltools::tagList(
+      bl_note(if (p["sig"]) "good" else "bad", htmltools::strong("F-test. "),
+        sprintf("F = %.2f, P %s: %s.", a$f, pv(a$p),
+          if (sig) "the varieties differ, so going on to compare them is justified"
+          else "no evidence that the varieties differ, so do not separate means")),
+      bl_note(if (p["lsd"]) "good" else "bad", htmltools::strong("LSD. "),
+        sprintf("LSD = %.3f x sqrt(2 x %.4f / %d) = %.3f.", x$t_value, a$ms_error, a$r, a$lsd)),
+      bl_note(if (p["above"]) "good" else "bad", htmltools::strong("Better than the check. "),
+        if (!sig) sprintf(paste("Because the F-test was not significant, the right answer is none.%s"),
+          if (length(x$above_raw)) sprintf(" %s did exceed the check by more than the LSD, but with no overall evidence of differences that is likely to be chance.", paste(x$above_raw, collapse = ", ")) else "")
+        else if (length(x$above)) sprintf("The check (F) yielded %.3f. %s exceed it by more than the LSD (%.3f).", x$means[["F"]], paste(x$above, collapse = ", "), a$lsd)
+        else sprintf("The check (F) yielded %.3f. No new variety exceeds it by more than the LSD (%.3f).", x$means[["F"]], a$lsd)),
+      bl_note(if (p["hsd"]) "good" else "bad", htmltools::strong("Tukey HSD. "),
+        sprintf("HSD = %.3f x sqrt(%.4f / %d) = %.3f, larger than the LSD because it protects all 15 pairs at once.", x$q, a$ms_error, a$r, x$hsd)),
+      bl_note(if (p["contrast"]) "good" else "bad", htmltools::strong("Contrast. "),
+        sprintf(paste("L = mean(A to E) - F = %.3f %s; SE = sqrt(%.4f x 1.2 / %d) = %.3f; t = %.2f on %d df, P %s.",
+          "In a thesis: \"On average, the new varieties yielded %.2f %s %s than the check (P %s).\""),
+          x$contrast, x$station$unit, a$ms_error, a$r, x$se_contrast, x$contrast / x$se_contrast, a$df_error,
+          pv(2 * stats::pt(-abs(x$contrast / x$se_contrast), a$df_error)),
+          abs(x$contrast), x$station$unit, if (x$contrast >= 0) "more" else "less",
+          pv(2 * stats::pt(-abs(x$contrast / x$se_contrast), a$df_error)))),
+      score_note(m$score, m$total)))
+  })
+
+  # ---- Lab 5 -------------------------------------------------------------------------------
+  lab5 <- shiny::reactive({ shiny::req(learner()); lab5_trial(learner(), att$L05) })
+  output$lab_L05 <- shiny::renderUI({
+    x <- lab5(); cm <- x$cell_means
+    htmltools::tagList(
+      lab_header("Lab 5: analyse a split-plot", att$L05, "L05"),
+      htmltools::p(paste("At Nyankpala, three nitrogen rates (0, 45 and 90 kg N/ha) were spread by hand on main plots,",
+        "and three maize varieties (V1 to V3) were randomised to subplots inside each main plot. There are four blocks,",
+        "one per row across the slope. Each block holds three main plots of three subplots.")),
+      shiny::plotOutput("lab5_map", height = "250px"),
+      shiny::downloadButton("lab5_csv", "Download your data (CSV)", class = "btn-sm btn-outline-secondary mb-3"),
+      htmltools::h4(class = "h6", "Mean yields (t/ha)"),
+      htmltools::tags$table(class = "table table-sm w-auto",
+        htmltools::tags$thead(htmltools::tags$tr(htmltools::tags$th(""), lapply(colnames(cm), htmltools::tags$th))),
+        htmltools::tags$tbody(lapply(rownames(cm), function(r) htmltools::tags$tr(htmltools::tags$th(r),
+          lapply(cm[r, ], function(v) htmltools::tags$td(sprintf("%.3f", v))))))),
+      shiny::plotOutput("lab5_inter", height = "240px", width = "100%"),
+      htmltools::h4(class = "h6", "Split-plot analysis of variance"),
+      splitplot_html(x),
+      htmltools::div(class = "bl-q",
+        shiny::radioButtons("lab5_err", "Step 1. Which error term should nitrogen be tested against?", width = "100%",
+          choices = c("Error a (between main plots)" = "a", "Error b (between subplots)" = "b"), selected = character(0)),
+        shiny::numericInput("lab5_f", "Step 2. Work out F for nitrogen", value = NA, step = 0.01, width = "260px"),
+        htmltools::p(class = "small text-muted", sprintf("Critical F at 5%%: F(2, %d) = %.2f; F(2, %d) = %.2f; F(2, %d) = %.2f.",
+          x$df_a, x$f_crit, x$df_b, stats::qf(0.95, 2, x$df_b), x$df_wrong, x$f_crit_wrong)),
+        shiny::radioButtons("lab5_sig", "Step 3. Is the nitrogen effect significant at 5%?",
+          choices = c("Yes" = "yes", "No" = "no"), selected = character(0), inline = TRUE),
+        shiny::radioButtons("lab5_inter_q", "Step 4. Is the nitrogen x variety interaction significant at 5%?",
+          choices = c("Yes" = "yes", "No" = "no"), selected = character(0), inline = TRUE),
+        shiny::radioButtons("lab5_most", "Step 5. Which variety gained most from 0 to 90 kg N/ha?",
+          choices = VARIETIES3, selected = character(0), inline = TRUE)),
+      shiny::actionButton("lab5_check", "Mark my answers", class = "btn-primary"),
+      shiny::uiOutput("lab5_fb", class = "mt-3"))
+  })
+  output$lab5_map <- shiny::renderPlot({
+    d <- lab5()$data; d$trt <- paste0(d$N, "\n", d$V)
+    p <- plot_field(d, label_size = 3)
+    mp <- stats::aggregate(col ~ block + main, d, function(v) c(min(v), max(v)))
+    mp <- data.frame(block = mp$block, x0 = mp$col[, 1] - 0.5, x1 = mp$col[, 2] + 0.5)
+    p + ggplot2::geom_rect(data = mp, ggplot2::aes(xmin = x0, xmax = x1, ymin = -block - 0.5, ymax = -block + 0.5),
+      inherit.aes = FALSE, fill = NA, colour = "#1F2A24", linewidth = 0.9)
+  }, res = 96)
+  output$lab5_inter <- shiny::renderPlot({
+    cm <- lab5()$cell_means
+    df <- data.frame(N = factor(rep(rownames(cm), 3), rownames(cm)), V = rep(colnames(cm), each = 3), y = as.vector(cm))
+    ggplot2::ggplot(df, ggplot2::aes(N, y, group = V, colour = V)) + ggplot2::geom_line(linewidth = 1) +
+      ggplot2::geom_point(size = 2.5) + ggplot2::scale_colour_manual(values = c("#2F6B3B", "#8A5A2B", "#3D6E9C"), name = "Variety") +
+      ggplot2::labs(x = "Nitrogen", y = "Yield (t/ha)", title = "Interaction plot") + ggplot2::theme_minimal(base_size = 13)
+  }, res = 96)
+  output$lab5_csv <- shiny::downloadHandler(filename = function() "my_split_plot.csv",
+    content = function(file) { d <- lab5()$data; d$mainplot <- (d$block - 1) * 3 + d$main
+      utils::write.csv(d[, c("plot", "row", "col", "block", "mainplot", "N", "V", "yield")], file, row.names = FALSE) })
+  shiny::observeEvent(input$lab5_check, {
+    x <- lab5(); m <- mark_lab5(x, input$lab5_err, input$lab5_f, input$lab5_sig, input$lab5_inter_q, input$lab5_most)
+    record("L05", m$score, m$total); p <- m$points
+    output$lab5_fb <- shiny::renderUI(htmltools::tagList(
+      bl_note(if (p["error"]) "good" else "bad", htmltools::strong("Error term. "),
+        "Nitrogen was applied to whole main plots, so main plots are its units and it is tested against error a."),
+      bl_note(if (p["f"]) "good" else "bad", htmltools::strong("F for nitrogen. "),
+        sprintf("F = %.4f / %.4f = %.2f on 2 and %d df.", x$ms_n, x$ms_a, x$f_n, x$df_a)),
+      bl_note(if (p["sig"]) "good" else "bad", htmltools::strong("Significance. "),
+        sprintf("Compare with F(2, %d) = %.2f: P %s, so nitrogen %s.%s", x$df_a, x$f_crit,
+          pv(x$p_n), if (x$p_n < 0.05) "is significant" else "is not significant",
+          sprintf(paste(" Had the trial been analysed as if every combination were randomised over plots, F would be %.1f",
+            "on %d df (P %s): %s"), x$f_wrong, x$df_wrong, pv(x$p_wrong),
+            if (x$p_n >= 0.05 && x$p_wrong < 0.05) "a false claim of a nitrogen effect." else "far more certain than the data justify."))),
+      bl_note(if (p["inter"]) "good" else "bad", htmltools::strong("Interaction. "),
+        sprintf("F = %.2f, P %s. %s", x$f_nv, pv(x$p_nv),
+          if (x$p_nv < 0.05) "The response to nitrogen depends on the variety: report it variety by variety."
+          else "The lines are close to parallel; the main effects tell the story.")),
+      bl_note(if (p["most"]) "good" else "bad", htmltools::strong("Response. "),
+        sprintf("Gain from N0 to N90: %s.", paste(sprintf("%s %.2f t/ha", names(x$response), x$response), collapse = ", "))),
+      score_note(m$score, m$total)))
+  })
+
+  # ---- Lab 6 -------------------------------------------------------------------------------
+  lab6 <- shiny::reactive({ shiny::req(learner()); lab6_trial(learner(), att$L06) })
+  output$lab_L06 <- shiny::renderUI({
+    x <- lab6(); d <- x$data
+    htmltools::tagList(
+      lab_header("Lab 6: select from an augmented nursery", att$L06, "L06"),
+      htmltools::p(sprintf(paste("You have seed for one plot each of 20 new %s lines (G01 to G20). Three checks",
+        "(K1 to K3) were sown in each of five blocks across a steep slope at %s. Your job is to pick three lines to",
+        "promote."), x$station$crop, x$station$name)),
+      shiny::plotOutput("lab6_map", height = "300px"),
+      shiny::downloadButton("lab6_csv", "Download your data (CSV)", class = "btn-sm btn-outline-secondary mb-3"),
+      htmltools::tags$table(class = "table table-sm w-auto",
+        htmltools::tags$thead(htmltools::tags$tr(lapply(c("Block", "K1", "K2", "K3", "New lines"), htmltools::tags$th))),
+        htmltools::tags$tbody(lapply(1:5, function(b) {
+          db <- d[d$block == b, ]; ck <- stats::setNames(db$yield, db$trt)
+          nl <- db[!(db$trt %in% CHECKS3), ]; nl <- nl[order(nl$trt), ]
+          htmltools::tags$tr(htmltools::tags$td(b), lapply(CHECKS3, function(k) htmltools::tags$td(sprintf("%.2f", ck[[k]]))),
+            htmltools::tags$td(paste(sprintf("%s %.2f", nl$trt, nl$yield), collapse = ", ")))
+        }))),
+      htmltools::div(class = "bl-q",
+        shiny::numericInput("lab6_beff", sprintf("Step 1. What is the effect of block %d (mean of its checks minus the mean of all checks)?", x$ask_block),
+          value = NA, step = 0.001, width = "100%"),
+        shiny::numericInput("lab6_adj", sprintf("Step 2. What is the adjusted yield of %s?", x$ask_line), value = NA, step = 0.001, width = "100%"),
+        shiny::checkboxGroupInput("lab6_top", "Step 3. Tick the three lines with the highest adjusted yields.",
+          choices = sprintf("G%02d", 1:20), inline = TRUE),
+        shiny::numericInput("lab6_df", "Step 4. How many degrees of freedom does the error have?", value = NA, step = 1, width = "100%"),
+        shiny::radioButtons("lab6_same", "Step 5. Is the line with the highest raw yield also the best after adjustment?",
+          choices = c("Yes" = "yes", "No" = "no"), selected = character(0), inline = TRUE)),
+      shiny::actionButton("lab6_check", "Mark my answers", class = "btn-primary"),
+      shiny::uiOutput("lab6_fb", class = "mt-3"))
+  })
+  output$lab6_map <- shiny::renderPlot({
+    d <- lab6()$data; d$label <- paste0(d$trt, "\n", formatC(d$yield, format = "f", digits = 2))
+    d$kind <- ifelse(d$trt %in% CHECKS3, "Check", "New line")
+    rows <- max(d$row)
+    ggplot2::ggplot(d, ggplot2::aes(col, -row)) +
+      ggplot2::geom_tile(ggplot2::aes(fill = kind), colour = "white", linewidth = 1.2) +
+      ggplot2::geom_text(ggplot2::aes(label = label), size = 3, fontface = "bold", colour = "#1F2A24", lineheight = 0.9) +
+      ggplot2::scale_fill_manual(values = c(Check = "#F1E3C6", `New line` = "#DCEBD3"), name = NULL) +
+      ggplot2::annotate("segment", x = 0.2, xend = 0.2, y = -0.7, yend = -rows - 0.3,
+        arrow = grid::arrow(length = grid::unit(0.25, "cm")), colour = "#8A5A2B", linewidth = 0.9) +
+      ggplot2::coord_equal() + ggplot2::theme_void(base_size = 13) + ggplot2::theme(legend.position = "bottom")
+  }, res = 96)
+  output$lab6_csv <- shiny::downloadHandler(filename = function() "my_augmented_nursery.csv",
+    content = function(file) utils::write.csv(lab6()$data[, c("plot", "row", "col", "block", "trt", "yield")], file, row.names = FALSE))
+  shiny::observeEvent(input$lab6_check, {
+    x <- lab6(); m <- mark_lab6(x, input$lab6_beff, input$lab6_adj, input$lab6_top, input$lab6_df, input$lab6_same)
+    record("L06", m$score, m$total); p <- m$points
+    ln <- x$new[x$new$trt == x$ask_line, ]
+    output$lab6_fb <- shiny::renderUI(htmltools::tagList(
+      bl_note(if (p["block"]) "good" else "bad", htmltools::strong("Block effect. "),
+        sprintf("Check means by block: %s; mean of all checks %.3f. Block %d effect = %.3f - %.3f = %+.3f.",
+          paste(sprintf("%.3f", x$block_means), collapse = ", "), x$check_mean, x$ask_block,
+          x$block_means[[x$ask_block]], x$check_mean, x$block_effect[[x$ask_block]])),
+      bl_note(if (p["adjusted"]) "good" else "bad", htmltools::strong("Adjusted yield. "),
+        sprintf("%s is in block %d (effect %+.3f): %.2f - (%+.3f) = %.3f.", ln$trt, ln$block, ln$effect, ln$yield, ln$effect, ln$adjusted)),
+      bl_note(if (p["top"]) "good" else "bad", htmltools::strong("Top three. "),
+        sprintf("After adjustment: %s.", paste(sprintf("%s %.2f", x$new$trt[1:3], x$new$adjusted[1:3]), collapse = ", "))),
+      bl_note(if (p["df"]) "good" else "bad", htmltools::strong("Error df. "),
+        sprintf("(checks - 1) x (blocks - 1) = 2 x 4 = %d. The new lines are not replicated, so they add nothing to the error.", x$df_error)),
+      bl_note(if (p["same"]) "good" else "bad", htmltools::strong("Raw against adjusted. "),
+        if (x$raw_best == x$adj_best) sprintf("%s is best both ways.", x$raw_best)
+        else sprintf("%s had the highest raw yield, but %s is best after adjustment: block position mattered.", x$raw_best, x$adj_best)),
+      score_note(m$score, m$total)))
+  })
+
 }
 
 lab1_explain <- function(s) {

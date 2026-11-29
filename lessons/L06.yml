@@ -2,10 +2,139 @@ id: L06
 number: 6
 title: Incomplete block and augmented designs
 minutes: 180
-status: coming
+status: ready
 summary: Alpha-lattice designs for many entries and augmented designs for early generations with little
   seed.
 goals:
 - Explain why complete blocks fail with 100 or more entries.
 - Lay out and analyse an alpha-lattice.
 - Analyse an augmented design using repeated checks.
+sections:
+  - title: Key idea
+    body: |
+      A complete block must hold every entry. With 6 varieties that is easy; with 120 breeding lines a
+      "block" covers so much land that it is no longer uniform, and blocking stops working. Two designs
+      solve this.
+
+      An **alpha-lattice** (a resolvable incomplete block design) keeps full replicates, but cuts each
+      replicate into small **incomplete blocks**, for example 12 blocks of 10 plots. Each block holds
+      only some entries, and the entries are arranged so that every pair meets in a block about equally
+      often across the replicates. Small blocks are uniform, so the error falls, and the analysis
+      adjusts each entry's mean for the blocks it happened to fall in.
+
+      An **augmented design** is for early generations, when there is seed for only **one plot of each
+      new line**. A few **checks** (well-known varieties) are repeated in every block. The checks show
+      how good or poor each block was, and the new lines are adjusted by that amount. The checks also
+      give the only estimate of error.
+  - title: Theory
+    body: |
+      **Alpha-lattice.** With *t* entries in blocks of size *k* (t = s × k), each replicate has *s*
+      blocks. The model adds an incomplete-block effect nested in replicates:
+
+      <div class="bl-eq">y = μ + replicate + block(replicate) + entry + e</div>
+
+      It is fitted as a **mixed model** with blocks as random effects, which recovers information from
+      the block totals. Software reports **adjusted means** (best linear unbiased estimates) and an
+      average SED. The efficiency relative to an RCBD is often 1.1 to 1.5 in breeding nurseries.
+
+      **Augmented RCBD.** With *c* checks in each of *b* blocks, the block effect is estimated from the
+      checks alone:
+
+      <div class="bl-eq">block effect<sub>j</sub> = (mean of checks in block j) − (mean of all checks)</div>
+
+      <div class="bl-eq">adjusted yield of a new line = observed yield − effect of its block</div>
+
+      Error is the check × block interaction, with (c − 1)(b − 1) degrees of freedom. This is why
+      augmented designs need enough checks and blocks: 2 checks in 3 blocks leave only 2 df.
+  - title: Worked example
+    body: |
+      Eight new maize lines (G1 to G8), each with seed for one plot, and two checks (K1, K2) in three
+      blocks at Nyankpala. Grain yields (t/ha):
+
+      | Block | K1 | K2 | New lines |
+      |---|---|---|---|
+      | 1 | 3.0 | 3.4 | G1 3.9, G2 3.1, G3 3.6 |
+      | 2 | 3.6 | 4.1 | G4 4.3, G5 4.6, G6 3.8 |
+      | 3 | 4.1 | 4.6 | G7 4.4, G8 5.2 |
+
+      **Block effects.** Check means are 3.20, 3.85 and 4.35 in blocks 1 to 3; the mean of all checks is
+      3.80. Block effects are therefore −0.60, +0.05 and +0.55 t/ha: block 1 was a poor patch, block 3 a
+      good one.
+
+      **Adjusted yields.** G1 3.9 + 0.60 = 4.50; G2 3.70; G3 4.20; G4 4.25; G5 4.55; G6 3.75; G7 4.4 −
+      0.55 = 3.85; G8 4.65.
+
+      **Selection.** On raw yields the top three are G8, G5 and G7. After adjustment they are **G8, G5
+      and G1**. G7 looked good only because it sat on the best block; G1 was a strong line on the
+      poorest block. Selecting on raw yields would have kept the wrong line.
+  - title: Pitfalls
+    body: |
+      - **Using an RCBD for 100 or more entries.** Long blocks are not uniform, and the error grows.
+        Use an alpha-lattice with blocks of 5 to 15 plots.
+      - **Ignoring the incomplete blocks in the analysis.** If you lay out an alpha-lattice, analyse it
+        as one; analysing it as an RCBD throws away its advantage.
+      - **Too few checks.** With 2 checks and 3 blocks the error has only 2 df and the block
+        adjustments are noisy. Use 3 or 4 checks and at least 5 blocks, or a partially replicated
+        (p-rep) design.
+      - **Selecting on raw yields in an augmented trial.** Always rank on adjusted yields.
+  - title: In practice
+    body: |
+      For a replicated trial of many entries, generate an alpha-lattice with design software, write
+      the block size in the protocol, and analyse with blocks as random effects. For a one-plot nursery,
+      spread the checks evenly so every block has each check, rank lines on adjusted yields, and keep
+      a few extra lines near the cut-off for retesting next season, because one plot is a weak basis
+      for a final decision.
+  - title: Read more
+    body: |
+      - Patterson HD, Williams ER. A new class of resolvable incomplete block designs. *Biometrika*
+        63: 83–92, 1976.
+      - Federer WT. Augmented (or hoonuiaku) designs. *Hawaiian Planters' Record* 55: 191–208, 1956.
+      - Suza W, Lamkey K (eds). *Quantitative Methods for Plant Breeding*. Iowa State University
+        Digital Press, 2023. [Open textbook](https://iastate.pressbooks.pub/quantitativeplantbreeding/).
+quiz:
+  - q: Why does a complete block design work poorly with 150 entries?
+    choices:
+      - Each block becomes so large that the land within it is no longer uniform
+      - There are too many degrees of freedom
+      - Randomisation is impossible
+      - The F-test cannot be computed
+    answer: 1
+    why: A block must hold every entry. With 150 plots per block, soil differences inside the block go into the error.
+  - q: In an augmented design, what are the repeated checks used for?
+    choices:
+      - To estimate the block effects and the experimental error
+      - To increase the number of new lines
+      - To replace the randomisation
+      - Only as a yield standard for farmers
+    answer: 1
+    why: The new lines are unreplicated, so only the checks show how blocks differ and how much plots vary.
+  - q: The checks in block 2 average 0.4 t/ha above the mean of all checks. A new line in block 2 yielded 4.9 t/ha. What is its adjusted yield?
+    choices:
+      - "4.5"
+      - "5.3"
+      - "4.9"
+      - "4.1"
+    answer: 1
+    why: Block 2 was 0.4 t/ha better than average, so subtract it, 4.9 − 0.4 = 4.5.
+  - q: An augmented design has 3 checks in each of 6 blocks. How many degrees of freedom does the error have?
+    choices:
+      - "10"
+      - "5"
+      - "15"
+      - "17"
+    answer: 1
+    why: Error df = (c − 1)(b − 1) = 2 × 5 = 10.
+  - q: You have 120 lines with enough seed for 2 replicates. Which design fits best?
+    choices:
+      - An alpha-lattice with 2 replicates and small incomplete blocks
+      - An RCBD with 2 blocks of 120 plots
+      - An augmented design
+      - A completely randomised design
+    answer: 1
+    why: With two replicates available, an alpha-lattice keeps full replication and gets small, uniform blocks.
+lab: L06
+exercises:
+  - q: In the worked example, which line changed its position most after adjustment, and why?
+    a: "G1 rose from 5th to 3rd (raw 3.9, adjusted 4.50), because it sat on block 1, the poorest block (effect −0.60). G7 fell from 3rd to 6th, because block 3 was the best."
+  - q: You plan an augmented nursery of 200 lines in blocks of 20 plots. How many blocks do you need if each block also holds 3 checks, and how many error df will you have?
+    a: "Each block holds 17 new lines and 3 checks, so 200 / 17 = 11.8, round up to 12 blocks (204 slots). Error df = (3 − 1)(12 − 1) = 22."

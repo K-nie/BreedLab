@@ -2,9 +2,147 @@ id: L05
 number: 5
 title: Factorial and split-plot designs
 minutes: 180
-status: coming
+status: ready
 summary: Two factors at once, their interaction, and why a split-plot has two error terms.
 goals:
 - Read and plot an interaction.
 - Lay out a split-plot and pick the right error term for each factor.
 - Decide when a split-plot is worth its loss of precision.
+sections:
+  - title: Key idea
+    body: |
+      A **factorial** trial tests every combination of two or more factors, for example three
+      varieties at two nitrogen rates (3 × 2 = 6 treatment combinations). It answers three questions
+      at once: does variety matter, does nitrogen matter, and **does the effect of nitrogen depend on
+      the variety?** That last question is the **interaction**, and it is often the most useful
+      answer for farmers.
+
+      When every combination is randomised to plots within each block, the trial is an ordinary RCBD
+      with a factorial set of treatments. Often, though, one factor is hard to apply to small plots:
+      irrigation, tillage, planting date or a fertiliser spread by tractor. Then that factor goes on
+      large **main plots**, and the other factor is randomised to **subplots** inside each main plot.
+      This is a **split-plot** design.
+
+      The two kinds of plot are two kinds of experimental unit, so a split-plot has **two error
+      terms**. The main-plot factor is tested against the variation between main plots (error a),
+      which is larger and has few degrees of freedom. The subplot factor and the interaction are
+      tested against the variation between subplots (error b), which is smaller.
+  - title: Theory
+    body: |
+      For *r* blocks, *a* main-plot levels and *b* subplot levels, the analysis of variance has two
+      strata:
+
+      | Stratum | Source | df |
+      |---|---|---|
+      | Main plots | Blocks | r − 1 |
+      | | Main factor (A) | a − 1 |
+      | | Error a | (r − 1)(a − 1) |
+      | Subplots | Subplot factor (B) | b − 1 |
+      | | A × B | (a − 1)(b − 1) |
+      | | Error b | a(r − 1)(b − 1) |
+
+      <div class="bl-eq">F<sub>A</sub> = MS<sub>A</sub> / MS<sub>Ea</sub> &nbsp;&nbsp;&nbsp; F<sub>B</sub> = MS<sub>B</sub> / MS<sub>Eb</sub> &nbsp;&nbsp;&nbsp; F<sub>A×B</sub> = MS<sub>A×B</sub> / MS<sub>Eb</sub></div>
+
+      Standard errors of a difference follow the same split:
+
+      <div class="bl-eq">SED(two A means) = √(2 MS<sub>Ea</sub> / (r b)) &nbsp;&nbsp;&nbsp; SED(two B means at the same A) = √(2 MS<sub>Eb</sub> / r)</div>
+
+      An **interaction** means the lines on an interaction plot (response against one factor, one line
+      for each level of the other) are not parallel. When the interaction is significant, report the
+      effect of one factor separately at each level of the other, not only the main effects.
+  - title: Worked example
+    body: |
+      At Nyankpala, nitrogen (N0 and N60 kg/ha, applied by hand to whole main plots) and three maize
+      varieties (V1 to V3, subplots) were tested in three blocks. Grain yields (t/ha):
+
+      | Block | N0 V1 | N0 V2 | N0 V3 | N60 V1 | N60 V2 | N60 V3 |
+      |---|---|---|---|---|---|---|
+      | 1 | 3.6 | 4.3 | 4.5 | 3.9 | 4.5 | 5.2 |
+      | 2 | 3.0 | 3.6 | 3.8 | 3.2 | 4.1 | 4.6 |
+      | 3 | 3.3 | 4.2 | 4.3 | 4.1 | 4.6 | 5.4 |
+
+      Means: N0 V1 3.30, V2 4.03, V3 4.20; N60 V1 3.73, V2 4.40, V3 5.07. Nitrogen raised yield by
+      0.43, 0.37 and 0.87 t/ha in V1, V2 and V3: V3 responds most.
+
+      **Correct split-plot analysis.** Error a = 0.0539 on 2 df; error b = 0.0089 on 8 df.
+      Nitrogen: F = 1.389 / 0.0539 = 25.8 on 1 and 2 df, **P = 0.037**. Varieties: F = 215, P < 0.001.
+      Interaction: F = 12.4 on 2 and 8 df, **P = 0.004**.
+
+      **Wrong analysis (as if all six combinations were randomised over plots).** One pooled error of
+      0.0179 on 10 df. Nitrogen: F = 77.6, P < 0.001; interaction: F = 6.2, P = 0.018.
+
+      The wrong analysis makes nitrogen look far more certain than it is, because nitrogen was really
+      applied to only six main plots, and makes the interaction look weaker. The honest summary is:
+      **"Nitrogen raised yield on average by 0.56 t/ha (P = 0.04), and the response was largest in V3
+      (0.87 t/ha; N × V interaction P = 0.004)."**
+  - title: Pitfalls
+    body: |
+      - **Analysing a split-plot as an RCBD.** The main-plot factor is then tested against the wrong,
+        too small error. Always ask: what was the unit that received each factor?
+      - **Too few main plots.** With 3 blocks and 2 main-plot levels, error a has only 2 df, so only a
+        large main-plot effect can be detected. Put the factor you care most about on the subplots.
+      - **Reporting only main effects when there is an interaction.** "Nitrogen raised yield by 0.56
+        t/ha" hides that one variety gained twice as much as the others.
+      - **Calling it a split-plot when it was not randomised as one.** If a factor was applied in
+        strips across all blocks without randomisation, that is a strip-plot or a confounded layout,
+        not a split-plot.
+  - title: In practice
+    body: |
+      Choose a split-plot only when one factor truly cannot go on small plots. Put that factor on the
+      main plots, the factor of most interest (often variety) on the subplots, and use at least four
+      blocks so error a has enough degrees of freedom. Draw the interaction plot before you read the
+      F-tests. In the results table give both error mean squares and the right SED for each kind of
+      comparison.
+  - title: Read more
+    body: |
+      - Gomez KA, Gomez AA. *Statistical Procedures for Agricultural Research*, 2nd edn. Wiley, 1984,
+        chapter 3 (two-factor experiments; split-plot design).
+      - Suza W, Lamkey K (eds). *Quantitative Methods for Plant Breeding*. Iowa State University
+        Digital Press, 2023. [Open textbook](https://iastate.pressbooks.pub/quantitativeplantbreeding/).
+quiz:
+  - q: Irrigation (on or off) is applied to large main plots, and four varieties are randomised to subplots inside each. Which error term tests irrigation?
+    choices:
+      - Error a, the variation between main plots
+      - Error b, the variation between subplots
+      - The pooled error of all plots
+      - The block mean square
+    answer: 1
+    why: Irrigation was applied to main plots, so main plots are its experimental units; it is tested against error a.
+  - q: In the worked example, why did the wrong analysis give a much smaller P value for nitrogen?
+    choices:
+      - It used the small subplot error, as if nitrogen had been applied to all 18 plots independently
+      - It had fewer degrees of freedom
+      - The nitrogen means were different
+      - It ignored the blocks
+    answer: 1
+    why: Nitrogen was applied to only 6 main plots. The pooled error mixes in the smaller subplot variation, so the test is too optimistic.
+  - q: On an interaction plot of yield against nitrogen, one line for each variety, the lines are clearly not parallel. What does this mean?
+    choices:
+      - The response to nitrogen depends on the variety
+      - Nitrogen has no effect
+      - The varieties do not differ
+      - The trial was badly randomised
+    answer: 1
+    why: Non-parallel lines are the picture of an interaction; report the nitrogen effect for each variety.
+  - q: With 4 blocks, 3 main-plot levels and 5 subplot levels, how many degrees of freedom does error a have?
+    choices:
+      - "6"
+      - "3"
+      - "24"
+      - "36"
+    answer: 1
+    why: Error a df = (r − 1)(a − 1) = 3 × 2 = 6. Error b df = a(r − 1)(b − 1) = 3 × 3 × 4 = 36.
+  - q: You care most about differences between varieties, and tillage can only be done on large areas. How should you arrange the split-plot?
+    choices:
+      - Tillage on main plots, varieties on subplots
+      - Varieties on main plots, tillage on subplots
+      - Use a completely randomised design
+      - Put both factors on main plots
+    answer: 1
+    why: Tillage must go on large plots anyway, and subplot comparisons (varieties and the interaction) are the more precise ones.
+lab: L05
+exercises:
+  - q: In the worked example, work out the standard error of a difference between the two nitrogen means, and between two varieties at the same nitrogen rate.
+    a: "SED(N) = √(2 × 0.0539 / (3 × 3)) = 0.109 t/ha; SED(V at the same N) = √(2 × 0.0089 / 3) = 0.077 t/ha. Variety comparisons are more precise."
+  - q: Write one sentence for a thesis reporting the interaction in the worked example.
+    a: "The response to 60 kg N/ha depended on the variety (N × V interaction, P = 0.004): V3 gained 0.87 t/ha, against 0.43 and 0.37 t/ha for V1 and V2."
