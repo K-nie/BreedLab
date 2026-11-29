@@ -159,7 +159,7 @@ function mount(root, opts) {
 
   // ------------------------------------------------------------------ camera shots
   const SHOTS = { wide: [[3, 12.5, 54], [0, -0.5, -1]], plough: [[0, 15, 52], [3, -0.5, 3]], corner: [[0, 15, 49], [0, -0.8, 6]], square: [[-9, 7, 21], [-14, -0.6, 7]],
-    pegs: [[0, 21, 43], [0, -0.5, 0]], grow: [[-18, 9, 30], [-4, 0.6, 2]], done: [[-3, 18, 45], [-3.5, -0.5, 0]], label: [[-5, 8.5, 25], [-4, -0.5, 3]] };
+    pegs: [[0, 21, 43], [0, -0.5, 0]], grow: [[-18, 9, 30], [-4, 0.6, 2]], done: [[-3, 18, 45], [-3.5, -0.5, 0]], label: [[0, 15, 37], [0, -0.5, 2]] };
   Object.assign(SHOTS, FH.shots);
   let camTween = null;
   function shot(name, ms) { const s = SHOTS[name] || SHOTS.wide; camTween = { t0: performance.now(), dur: ms || 1500, p0: camera.position.clone(), t0v: controls.target.clone(), p1: new THREE.Vector3(...s[1]).add(new THREE.Vector3(...s[0]).sub(new THREE.Vector3(...s[1])).multiplyScalar(Math.max(1, Math.sqrt(1.3 / camera.aspect)))), t1: new THREE.Vector3(...s[1]) }; }
@@ -682,7 +682,7 @@ function mount(root, opts) {
     c.project(camera); const rb = cv.getBoundingClientRect(); return { x: rb.left + (c.x + 1) / 2 * rb.width, y: rb.top + (1 - c.y) / 2 * rb.height };
   }
   return { state: () => S, screenOf, busy: () => !!camTween || anims.length > 0, tier,
-    load: o => { S = Object.assign(freshState(), clone(o)); stageStart = clone(S); history = []; overlay.className = "ts-overlay"; render(); } };
+    load: o => { S = Object.assign(freshState(), clone(o)); stageStart = clone(S); history = []; W.soil.draw(S.ploughed ? 1 : 0); overlay.className = "ts-overlay"; render(); } };
 }
 
 window.BreedTrial3D = { mount };
