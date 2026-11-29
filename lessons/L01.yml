@@ -1,0 +1,141 @@
+id: L01
+number: 1
+title: Why we experiment
+minutes: 120
+status: ready
+summary: >
+  Treatments, experimental units, replication, randomisation and blocking: the five ideas every
+  field trial rests on, and what goes wrong when one is missing.
+goals:
+  - Name the treatment, the experimental unit and the response in any trial.
+  - Explain why replication, randomisation and blocking are each needed.
+  - Recognise pseudo-replication and confounding in a trial plan.
+sections:
+  - title: Key idea
+    body: |
+      A field trial asks a simple question: **does a change we make (the treatment) cause a change
+      we can measure (the response)?** The difficulty is that plots differ even when we treat them
+      the same. Soil depth, slope, old termite mounds, a shaded edge and the history of the field all
+      change yield. A trial is designed so that the effect of the treatment can be told apart from
+      these background differences, and so that we know how much we can trust the answer.
+
+      Five ideas do this work:
+
+      1. **Treatment**: the thing we choose and change, such as a variety, a fertiliser rate or a
+         planting date.
+      2. **Experimental unit**: the smallest piece of land (or pot, or animal) that receives one
+         treatment independently of the others. In most field trials it is the plot.
+      3. **Replication**: giving each treatment to more than one unit, so we can see how much units
+         treated the same way still differ. That spread is the experimental error.
+      4. **Randomisation**: using chance to decide which unit gets which treatment, so that no
+         treatment is systematically given the better land.
+      5. **Blocking**: grouping similar units together and giving every treatment once in each
+         group, so that differences between groups are removed from the error.
+  - title: Theory
+    body: |
+      The simplest model for a trial with *t* treatments and *r* replicates says that the yield of
+      plot *j* receiving treatment *i* is
+
+      <div class="bl-eq">y<sub>ij</sub> = μ + τ<sub>i</sub> + e<sub>ij</sub></div>
+
+      where μ is the overall mean, τ<sub>i</sub> is the effect of treatment *i*, and e<sub>ij</sub>
+      is everything else that makes that plot differ (the error), with variance σ².
+
+      The difference between two treatment means has a standard error of
+
+      <div class="bl-eq">SED = √(2σ² / r)</div>
+
+      so precision improves with more replicates (larger *r*) and with a smaller error σ². Blocking
+      works on σ²: if part of the plot-to-plot variation is between blocks, a blocked analysis
+      removes that part, leaving a smaller error. Randomisation does not change σ², but it makes the
+      estimate of the treatment effect fair (unbiased) and makes the error estimate valid.
+  - title: Worked example
+    body: |
+      A breeder at Nyankpala compares a new maize variety (A) with the farmers' variety (B). She has
+      eight plots on a field that slopes gently down towards a stream, so the lower plots are wetter
+      and usually yield more.
+
+      **Plan 1.** A on the four upper plots, B on the four lower plots. B yields 0.6 t/ha more. Is B
+      better? We cannot tell: variety and position on the slope change together. This is
+      **confounding**; the trial cannot separate the two causes.
+
+      **Plan 2.** One large plot of A and one of B, each harvested as four rows. Four rows per
+      variety look like replication, but the rows of one plot share the same soil and the same
+      treatment application. They are **sub-samples**, not replicates. Treating them as replicates
+      is **pseudo-replication**: the error is too small and differences look more certain than they
+      are.
+
+      **Plan 3.** The field is split into four strips across the slope (blocks). In each strip, a
+      coin decides which of the two plots gets A. Each variety now appears once at every height on
+      the slope, the allocation within a strip is random, and the strip-to-strip difference can be
+      removed from the error. This is a randomised complete block design, the subject of lesson 3.
+  - title: Pitfalls
+    body: |
+      - **Systematic layouts.** Planting varieties in the same order in every block ("A B C D, A B C
+        D") lets a trend along the block favour the same variety every time. Randomise within each
+        block.
+      - **Too few replicates.** With two replicates, the error estimate rests on very few degrees of
+        freedom and a real difference of 10 to 15% is easily missed. Lesson 2 shows how to choose *r*.
+      - **Blocks that do not follow the field.** Blocks must group similar plots. Long thin blocks
+        that run *down* a slope contain both wet and dry plots and remove little error. Run blocks
+        *across* the gradient.
+      - **Measuring the wrong unit.** If fertiliser is applied to whole strips and varieties to
+        plots within strips, the strip is the unit for fertiliser. This is a split-plot (lesson 5).
+  - title: In practice
+    body: |
+      Before planting any trial, write one line each for the treatments, the experimental unit, the
+      number of replicates, how randomisation will be done, and what the blocks are and why. If one
+      line cannot be written, the trial is not ready. Walk the field first: note slope, waterlogged
+      corners, trees, old bunds and paths, and draw them on the field plan.
+  - title: Read more
+    body: |
+      - Suza W, Lamkey K (eds). *Quantitative Methods for Plant Breeding*, chapter on experimental
+        design. Iowa State University Digital Press, 2023. [Open textbook](https://iastate.pressbooks.pub/quantitativeplantbreeding/).
+      - Gomez KA, Gomez AA. *Statistical Procedures for Agricultural Research*, 2nd edn. Wiley, 1984,
+        chapter 1.
+quiz:
+  - q: In a trial comparing four cowpea varieties, each sown on six plots, what is the experimental unit?
+    choices:
+      - The plot
+      - The individual plant
+      - The variety
+      - The whole field
+    answer: 1
+    why: Each plot receives one variety independently of the other plots, so the plot is the unit. Plants within a plot are sub-samples.
+  - q: Why do we randomise which plot gets which treatment?
+    choices:
+      - So that no treatment is systematically given better land, and the error estimate is valid
+      - To reduce the experimental error
+      - So the field looks tidy
+      - Because it increases the number of replicates
+    answer: 1
+    why: Randomisation does not shrink the error, but it makes the comparison fair and the error estimate trustworthy.
+  - q: A field slopes from north (dry) to south (wet). How should blocks be laid out?
+    choices:
+      - As strips running east to west, across the slope
+      - As strips running north to south, down the slope
+      - One block on the dry half and one on the wet half, each with half the varieties
+      - Blocks are not needed on a slope
+    answer: 1
+    why: Plots within a block should be alike. Strips across the slope keep each block at one height, so slope differences fall between blocks and are removed.
+  - q: A researcher harvests four quadrats from one plot of each fertiliser rate and analyses them as four replicates. What is the problem?
+    choices:
+      - Pseudo-replication; the quadrats are sub-samples of one unit
+      - Confounding of fertiliser with variety
+      - Too many replicates
+      - There is no problem
+    answer: 1
+    why: The quadrats share one application of the treatment and the same patch of soil, so they are not independent replicates. The error is underestimated.
+  - q: If the number of replicates is doubled from 3 to 6 and the error variance stays the same, the standard error of a difference between two means
+    choices:
+      - Falls to about 71% of its old value
+      - Halves
+      - Stays the same
+      - Doubles
+    answer: 1
+    why: SED = √(2σ²/r), so doubling r divides SED by √2 ≈ 1.41, which leaves about 71% of the old value.
+exercises:
+  - q: List the treatment, unit, response and blocks for this trial. Three nitrogen rates (0, 45 and 90 kg N/ha) are tested on sorghum at Manga. The field has four strips across a gentle slope; each strip has three plots, and the rates are drawn from a hat within each strip. Grain yield is measured.
+    a: Treatment = nitrogen rate (3 levels); unit = plot; response = grain yield; blocks = the four strips across the slope; replicates = 4.
+  - q: Why is "A B C D" in the same order in every block a poor layout, even though every variety appears in every block?
+    a: Any trend along the blocks (for example, towards a tree line) would favour the same variety in every block. The effect of the trend is then mixed up with the variety effect. Randomising the order in each block breaks that link.

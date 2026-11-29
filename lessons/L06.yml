@@ -1,0 +1,11 @@
+id: L06
+number: 6
+title: Incomplete block and augmented designs
+minutes: 180
+status: coming
+summary: Alpha-lattice designs for many entries and augmented designs for early generations with little
+  seed.
+goals:
+- Explain why complete blocks fail with 100 or more entries.
+- Lay out and analyse an alpha-lattice.
+- Analyse an augmented design using repeated checks.

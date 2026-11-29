@@ -1,0 +1,11 @@
+id: L09
+number: 9
+title: Field trends and multi-location trials
+minutes: 180
+status: coming
+summary: Spatial trends within a field, combining locations, and a first look at genotype by environment
+  interaction.
+goals:
+- Detect and model a field trend.
+- Combine trials across locations.
+- Recognise crossover G x E and what it means for recommendations.

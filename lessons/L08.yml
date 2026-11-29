@@ -1,0 +1,10 @@
+id: L08
+number: 8
+title: Mixed models made simple
+minutes: 180
+status: coming
+summary: Fixed and random effects, REML, BLUEs and BLUPs, and heritability on an entry-mean basis.
+goals:
+- Decide whether an effect is fixed or random.
+- Fit a trial as a mixed model and read the variance components.
+- Compute entry-mean heritability and explain BLUPs.

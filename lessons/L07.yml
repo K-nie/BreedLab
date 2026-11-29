@@ -1,0 +1,10 @@
+id: L07
+number: 7
+title: Checking assumptions and handling problems
+minutes: 150
+status: coming
+summary: Residual plots, transformations, missing plots, outliers and count or score data.
+goals:
+- Read residual and normal plots.
+- Choose a transformation or a better model for counts and scores.
+- Handle missing plots and suspected outliers honestly.

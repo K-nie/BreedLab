@@ -1,0 +1,15 @@
+Package: BreedLab
+Title: Learn Field Trial Design and Analysis by Doing It
+Version: 0.1.0
+Authors@R: c(
+    person("Benjamin", "Narh-Madey", role = c("aut", "cre"),
+           comment = "West Africa Centre for Crop Improvement (WACCI), University of Ghana; Department of Genetics and Medical Genetics, University of Wisconsin-Madison, USA"))
+Description: A learning companion for students and early-career scientists in Africa. Short lessons,
+    quizzes and marked labs on virtual African fields teach how to plan, lay out, analyse and report
+    field trials. Each learner gets a personal simulated dataset and feedback on both numbers and
+    interpretation. Runs as a Shiny app; a light offline copy holds lesson code only.
+License: file LICENSE
+Encoding: UTF-8
+Depends: R (>= 4.1)
+Imports: shiny, bslib, htmltools, yaml, commonmark, jsonlite, DBI, RSQLite, ggplot2, lme4
+Suggests: RPostgres, testthat

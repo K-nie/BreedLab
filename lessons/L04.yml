@@ -1,0 +1,11 @@
+id: L04
+number: 4
+title: Comparing means
+minutes: 150
+status: coming
+summary: 'LSD, Tukey and planned contrasts: which comparison answers your question, and when not to compare
+  at all.'
+goals:
+- Choose between LSD, Tukey and planned contrasts.
+- Avoid mean separation after a non-significant F-test.
+- Report a comparison in one clear sentence.

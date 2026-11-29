@@ -1,0 +1,11 @@
+id: L03
+number: 3
+title: Completely randomised and randomised complete block designs
+minutes: 180
+status: coming
+summary: Lay out, randomise and analyse the two most used designs, and see what blocking gains on a real
+  field gradient.
+goals:
+- Randomise a CRD and an RCBD.
+- Run and read a one-way and a two-way ANOVA.
+- Measure the efficiency gained by blocking.

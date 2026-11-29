@@ -1,0 +1,10 @@
+id: L05
+number: 5
+title: Factorial and split-plot designs
+minutes: 180
+status: coming
+summary: Two factors at once, their interaction, and why a split-plot has two error terms.
+goals:
+- Read and plot an interaction.
+- Lay out a split-plot and pick the right error term for each factor.
+- Decide when a split-plot is worth its loss of precision.

@@ -1,0 +1,36 @@
+body { background: #FBF9F4; }
+.navbar { border-bottom: 3px solid #5E9B4C; }
+.navbar-brand { display: flex; align-items: center; gap: .5rem; font-family: Georgia, Cambria, serif; font-weight: 700; }
+.bl-tag { font-size: .8rem; font-weight: 400; color: #6b6b6b; font-family: "Segoe UI", Roboto, Arial, sans-serif; }
+.bl-hero { background: linear-gradient(135deg, #2F6B3B 0%, #5E9B4C 100%); color: #fff; border-radius: .8rem; padding: 1.6rem 1.8rem; margin-bottom: 1.2rem; }
+.bl-hero h1 { font-size: 1.8rem; margin: 0 0 .4rem; }
+.bl-hero p { margin: 0; max-width: 46rem; opacity: .95; }
+.bl-lessons { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: .9rem; }
+.bl-lesson { background: #fff; border: 1px solid #E4DED1; border-radius: .7rem; padding: .9rem 1rem; display: flex; flex-direction: column; gap: .35rem; }
+.bl-lesson h3 { font-size: 1.05rem; margin: 0; }
+.bl-lesson .bl-num { color: #8A5A2B; font-size: .8rem; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; }
+.bl-lesson p { font-size: .9rem; margin: 0; color: #3b463f; }
+.bl-lesson .bl-meta { font-size: .8rem; color: #6b6b6b; margin-top: auto; display: flex; justify-content: space-between; align-items: center; }
+.bl-lesson.bl-coming { opacity: .7; }
+.bl-pill { display: inline-block; padding: .1rem .55rem; border-radius: 1rem; font-size: .75rem; background: #EEF3EA; color: #2F6B3B; }
+.bl-pill-done { background: #2F7D4A; color: #fff; }
+.bl-pill-coming { background: #F1ECE2; color: #8A5A2B; }
+.bl-bar { height: .4rem; background: #EEE7DA; border-radius: .2rem; overflow: hidden; }
+.bl-bar > div { height: 100%; background: #5E9B4C; }
+.bl-code { font-family: Consolas, "Courier New", monospace; font-size: 1.15rem; letter-spacing: .08em; background: #F6F1E7; padding: .2rem .5rem; border-radius: .3rem; }
+.bl-note { border-left: 4px solid; padding: .6rem .8rem; border-radius: .3rem; margin: .6rem 0; font-size: .92rem; }
+.bl-note-good { border-color: #2F7D4A; background: #EEF7F0; }
+.bl-note-warn { border-color: #B5651D; background: #FBF1E6; }
+.bl-note-bad { border-color: #A23B2A; background: #FAECE9; }
+.bl-note-info { border-color: #2C5F8A; background: #EDF3F9; }
+.bl-eq { background: #F4F6FA; border-left: 3px solid #2C5F8A; padding: 8px 12px; margin: 8px 0 12px; font-family: "Cambria Math", "STIX Two Math", Georgia, serif; font-size: 1.05em; overflow-x: auto; }
+.bl-reading p, .bl-reading li { line-height: 1.6; }
+.bl-reading { max-width: 48rem; }
+.bl-quiz .shiny-input-container { width: 100% !important; }
+.bl-q { background: #fff; border: 1px solid #E4DED1; border-radius: .6rem; padding: .7rem .9rem; margin-bottom: .7rem; }
+.bl-q .control-label { font-weight: 600; }
+.bl-ex details summary { cursor: pointer; color: #2C5F8A; font-size: .9rem; }
+.bl-ex details div { background: #F4F6FA; padding: 6px 10px; margin-top: 4px; border-radius: 4px; }
+.bl-footer { margin-top: 2rem; padding: 1rem 0 1.5rem; color: #6b6b6b; font-size: .8rem; border-top: 1px solid #E4DED1; }
+.bl-goals li { margin-bottom: .2rem; }
+@media (max-width: 576px) { .bl-hero { padding: 1.1rem; } .bl-hero h1 { font-size: 1.4rem; } }
