@@ -1,0 +1,22 @@
+/* BreedLab 3D simulation: additions on top of ../sim/trial-sim.css. Original design. */
+.t3-scene { background: #9cc7df; }
+.t3-scene canvas { width: 100% !important; height: 100% !important; display: block; touch-action: none; }
+.t3-labels { position: absolute; inset: 0; pointer-events: none; overflow: hidden; z-index: 2; }
+.t3-pill { position: absolute; left: 0; top: 0; white-space: nowrap; background: rgba(20,32,24,.86); color: #F1F5F0; font-size: 12px; font-weight: 700;
+  padding: 3px 9px; border-radius: 999px; border: 1px solid rgba(155,183,163,.8); box-shadow: 0 2px 6px rgba(0,0,0,.25); }
+.t3-pill.dark { background: #1E3326; }
+.t3-pill.wide { background: rgba(255,246,213,.95); color: #3A2A10; border-color: #C9962F; }
+.t3-zoom { position: absolute; right: 12px; top: 54px; display: grid; gap: 6px; z-index: 4; }
+.t3-zoom button { width: 36px; height: 36px; font: inherit; font-size: 18px; font-weight: 800; background: rgba(22,38,28,.88); color: #fff; border: 1px solid #9FB8A5; border-radius: 8px; cursor: pointer; }
+.t3-tray { position: absolute; left: 50%; bottom: 12px; transform: translateX(-50%); display: flex; gap: 8px; padding: 8px; z-index: 4;
+  background: linear-gradient(#8a5a2e, #5e3b1b); border-radius: 14px; box-shadow: 0 8px 22px rgba(0,0,0,.35), inset 0 2px 0 rgba(255,255,255,.18); max-width: calc(100% - 24px); overflow-x: auto; }
+.t3-tool { font: inherit; display: grid; justify-items: center; gap: 2px; width: 88px; padding: 6px 4px 5px; border-radius: 10px; cursor: pointer;
+  background: linear-gradient(#f7efdc, #e6d8b8); border: 2px solid transparent; transition: transform .12s, border-color .12s; }
+.t3-tool:hover { transform: translateY(-3px); }
+.t3-tool img { width: 58px; height: 58px; }
+.t3-tool span { font-size: 11px; font-weight: 700; color: #3A2A10; line-height: 1.1; text-align: center; }
+.t3-tool.held { border-color: #2F6B3B; background: #dcefd6; opacity: .65; }
+.t3-tool.glow { border-color: #F2C230; box-shadow: 0 0 0 3px rgba(242,194,48,.5); animation: t3pulse 1.4s infinite; }
+@keyframes t3pulse { 50% { box-shadow: 0 0 0 7px rgba(242,194,48,.15); } }
+.t3-scene .ts-hint { top: auto; bottom: 118px; right: 12px; }
+@media (max-width: 820px) { .t3-root { height: auto !important; min-height: 0; } .t3-root .ts-nb { min-height: 60vh; } .t3-tool { width: 66px; } .t3-tool img { width: 42px; height: 42px; } .t3-tool span { font-size: 10px; } .t3-scene { aspect-ratio: 3 / 4; } }

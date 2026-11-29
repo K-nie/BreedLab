@@ -1,0 +1,7 @@
+{
+  "name": "breedlab-sim3d",
+  "private": true,
+  "description": "BreedLab 3D field simulations (source). Build output goes to ../www/sim3d/.",
+  "scripts": { "build": "esbuild src/main.js --bundle --minify --format=iife --target=es2019 --legal-comments=eof --outfile=../www/sim3d/trial3d.js" },
+  "devDependencies": { "esbuild": "0.24.0", "three": "0.170.0" }
+}
