@@ -20,3 +20,11 @@
 @keyframes t3pulse { 50% { box-shadow: 0 0 0 7px rgba(242,194,48,.15); } }
 .t3-scene .ts-hint { top: auto; bottom: 118px; right: 12px; }
 @media (max-width: 820px) { .t3-root { height: auto !important; min-height: 0; } .t3-root .ts-nb { min-height: 60vh; } .t3-tool { width: 66px; } .t3-tool img { width: 42px; height: 42px; } .t3-tool span { font-size: 10px; } .t3-scene { aspect-ratio: 3 / 4; } }
+/* Start screen: trial location */
+.t3-loc{display:flex;flex-direction:column;gap:6px;margin:4px 0 12px}
+.t3-loc select,.t3-custom input{font:inherit;padding:8px 10px;border:1px solid #c9c2b0;border-radius:8px;background:#fff;color:#2b2a26;max-width:100%}
+.t3-custom{display:flex;flex-wrap:wrap;gap:6px}.t3-custom[hidden]{display:none}.t3-custom input{width:11em}
+.t3-loc small,#t3-status{color:#6b6657;font-size:13px}
+.t3-site p{margin:6px 0 0;font-size:13px;line-height:1.45}.t3-warn{color:#9a5b00}
+.ts-btn.ghost{background:transparent;color:#2f5d3a;border:1px solid #2f5d3a}
+a.t3-link{display:inline-block;text-decoration:none;text-align:center}

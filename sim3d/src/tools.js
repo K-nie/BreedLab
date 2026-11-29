@@ -1,6 +1,7 @@
 // BreedLab 3D tools and machines, modelled in code (original art).
 // Copyright (c) 2026 Benjamin Narh-Madey. All rights reserved.
 import * as THREE from "three";
+import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 
 const mats = {};
 function mat(key, opts) { return mats[key] || (mats[key] = new THREE.MeshStandardMaterial(opts)); }
@@ -121,4 +122,13 @@ export function workerModel(shirt) {
   g.add(mesh(new THREE.BoxGeometry(0.18, 0.02, 0.12), mat("cp", {}), 0, 1.76, 0.12));
   g.userData.limbs = { l1, l2, a1, a2 };
   return g;
+}
+
+// A maize plant 1 m tall, neutral colour so instance colours tint it: stalk, six leaves and a tassel.
+export function maizeGeometry() {
+  const parts = [], stalk = new THREE.CylinderGeometry(0.012, 0.02, 1, 5); stalk.translate(0, 0.5, 0); parts.push(stalk);
+  for (let i = 0; i < 6; i++) { const leaf = new THREE.BoxGeometry(0.34 - i * 0.03, 0.004, 0.05);
+    leaf.translate(0.16 - i * 0.012, 0, 0); leaf.rotateZ(-0.35 - i * 0.04); leaf.rotateY(i * 2.4); leaf.translate(0, 0.22 + i * 0.12, 0); parts.push(leaf); }
+  const tassel = new THREE.ConeGeometry(0.03, 0.12, 4); tassel.translate(0, 1.04, 0); parts.push(tassel);
+  const g = mergeGeometries(parts.map(p => p.toNonIndexed())); parts.forEach(p => p.dispose()); return g;
 }

@@ -8,7 +8,10 @@
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { buildWorld, h, FIELD, groundPatch } from "./world.js";
-import { toolModel, pegModel, stakeModel, tractorModel, workerModel, M } from "./tools.js";
+import { toolModel, pegModel, stakeModel, tractorModel, workerModel, maizeGeometry, M } from "./tools.js";
+import { STATIONS, seasonFor, loadSite } from "./site.js";
+import { harvest, toCsv, quickSummary, siteYield } from "./engine.js";
+const GENTRISE_URL = "https://gentrise-app.share.connect.posit.cloud/";
 
 const ENTRIES = ["V1", "V2", "V3", "V4", "V5", "V6", "CHK"];
 const ECOL = { V1: "#F2C14E", V2: "#E07A5F", V3: "#81B29A", V4: "#5B8DB8", V5: "#B392AC", V6: "#F4A261", CHK: "#E9ECEF" };
@@ -47,7 +50,7 @@ const STAGES = [
     subs: ["Draw a ticket from the hat.", "Put the stake in the next plot, left to right.", "Finish the first block.", "Randomise the remaining plots the same way."] },
   { id: "done", title: "Field map ready", shot: "done",
     context: "Your field is laid out and every plot is labelled. Simulation 2 (seed and planting) starts from this field.",
-    subs: ["Check your field map and the summary of your choices."] }
+    subs: ["Check your field map and the summary of your choices.", "Fast-forward the season to harvest.", "Download the harvest data and analyse it in GenTriSE."] }
 ];
 const DESIGNS = [
   { id: "crd", name: "Completely randomised (CRD)", note: "All plots randomised together, no blocks." },
@@ -137,7 +140,7 @@ function mount(root, opts) {
 
   // ------------------------------------------------------------------ camera shots
   const SHOTS = { wide: [[3, 12.5, 54], [0, -0.5, -1]], plough: [[0, 15, 52], [3, -0.5, 3]], corner: [[0, 15, 49], [0, -0.8, 6]], square: [[-9, 7, 21], [-14, -0.6, 7]],
-    pegs: [[0, 21, 43], [0, -0.5, 0]], done: [[-3, 18, 45], [-3.5, -0.5, 0]], label: [[-5, 8.5, 25], [-4, -0.5, 3]] };
+    pegs: [[0, 21, 43], [0, -0.5, 0]], grow: [[-18, 9, 30], [-4, 0.6, 2]], done: [[-3, 18, 45], [-3.5, -0.5, 0]], label: [[-5, 8.5, 25], [-4, -0.5, 3]] };
   let camTween = null;
   function shot(name, ms) { const s = SHOTS[name] || SHOTS.wide; camTween = { t0: performance.now(), dur: ms || 1500, p0: camera.position.clone(), t0v: controls.target.clone(), p1: new THREE.Vector3(...s[1]).add(new THREE.Vector3(...s[0]).sub(new THREE.Vector3(...s[1])).multiplyScalar(Math.max(1, Math.sqrt(1.3 / camera.aspect)))), t1: new THREE.Vector3(...s[1]) }; }
   function dolly(f) { const d = camera.position.clone().sub(controls.target).multiplyScalar(f); const len = THREE.MathUtils.clamp(d.length(), controls.minDistance, controls.maxDistance); camera.position.copy(controls.target).add(d.setLength(len)); }
@@ -243,6 +246,18 @@ function mount(root, opts) {
   function commit() { history.push(clone(S)); if (history.length > 80) history.shift(); }
   function next() { S.stage++; S.held = null; S.pegA = null; stageStart = clone(S); history = []; const sh = STAGES[S.stage].shot; if (sh) shot(sh); }
   const st = () => STAGES[S.stage];
+  const siteName = () => S.site ? S.site.site.name : "the station";
+  const envName = () => S.site ? S.site.site.name.split(/[,(]/)[0].trim() : "BreedLab";
+  function contextOf(s) {
+    if (!S.site) return s.context; const c = S.site.climate, so = S.site.soil, d = S.site.dates;
+    const card = "Field card: open land with a 3% slope falling towards the stream (towards you), maize last season with the same fertiliser everywhere. Last season at this site (" + d.start + " to " + d.end + "): " + c.rain + " mm of rain, mean maximum " + c.tmax + " °C, longest dry spell " + c.dryspell + " days. Soil, 0 to 30 cm: pH " + so.ph + ", organic carbon " + so.soc + "%" + (so.clay !== null ? ", clay " + so.clay + "%" : "") + ".";
+    if (s.id === "question") return "Six new maize varieties (V1 to V6) from the WACCI programme are ready for testing at " + siteName() + ". " + card + " First write down exactly what the trial must answer.";
+    if (s.id === "design") return card + " Last season's trials here had an error SD of about 0.28 t/ha. You want to detect 0.6 t/ha between two varieties.";
+    return s.context;
+  }
+  function siteCard() { if (!S.site) return ""; const x = S.site;
+    return "<div class='ts-card t3-site'><b>" + esc(x.site.name) + "</b> <small>" + x.site.lat.toFixed(2) + ", " + x.site.lon.toFixed(2) + "</small><p>Climate: " + esc(x.sources.climate) + ".<br>Soil: " + esc(x.sources.soil) + ".</p>" +
+      ((x.approxClimate || x.approxSoil) ? "<p class='t3-warn'>Some values are approximate because live data could not be loaded. Connect to the internet and restart to use measured data.</p>" : "") + "</div>"; }
   function subIdx() {
     const id = st().id;
     if (id === "question") return ["objective", "check", "response", "diff"].filter(k => S.answers[k]).length;
@@ -269,10 +284,10 @@ function mount(root, opts) {
     const s = st(), si = subIdx();
     let h1 = "<div class='ts-nb-head'><div class='ts-nb-badge'>❖</div><div><small>Field notebook</small><b>Simulation 1: Plan and lay out the trial</b></div></div>";
     h1 += "<div class='ts-nb-stages'>" + STAGES.map((x, k) => "<span class='" + (k < S.stage ? "done" : k === S.stage ? "now" : "") + "' title='" + esc(x.title) + "'>" + (k + 1) + "</span>").join("") + "</div>";
-    h1 += "<div class='ts-nb-title'>" + (S.stage + 1) + ". " + esc(s.title) + "</div><div class='ts-nb-body'><div class='ts-ctx'>" + esc(s.context) + "</div>";
+    h1 += "<div class='ts-nb-title'>" + (S.stage + 1) + ". " + esc(s.title) + "</div><div class='ts-nb-body'><div class='ts-ctx'>" + esc(contextOf(s)) + "</div>" + (s.id === "question" ? siteCard() : "");
     s.subs.forEach((x, k) => { let c = s.id === "done" ? "now" : k < si ? "done" : k === si ? "now" : ""; if (S.level === "own" && c === "") c = "dim";
       h1 += "<div class='ts-sub " + c + "'><div class='k'><span>" + String.fromCharCode(97 + k) + "</span></div><div>" + esc(x) + "</div></div>"; });
-    if (s.id === "done") h1 += summaryHtml();
+    if (s.id === "done") h1 += (S.harvest && !S.growing ? harvestHtml() : "") + summaryHtml();
     if (s.id === "random" || s.id === "done") h1 += fieldMapHtml();
     h1 += "</div><div class='ts-nb-foot'></div>";
     nb.innerHTML = h1;
@@ -280,7 +295,11 @@ function mount(root, opts) {
     if (s.id === "question") questionForm(foot);
     if (s.id === "design") btn(foot, S.design ? "Change design or replicates" : "Open the design cards", openDesign, "ts-btn");
     if (s.id === "random" && Object.keys(S.labels).length >= 7 && Object.keys(S.labels).length < 7 * S.reps) btn(foot, "Randomise and label the remaining plots", autoRandom, "ts-btn");
-    if (s.id === "done") btn(foot, "Finish simulation 1", () => { if (opts.onComplete) opts.onComplete(record()); say("good", "Saved", "Your field, design and field map carry over to simulation 2."); }, "ts-btn");
+    if (s.id === "done" && !S.harvest) btn(foot, "⏩ Fast-forward the season to harvest", fastForward, "ts-btn");
+    if (s.id === "done" && S.harvest && !S.growing) { btn(foot, "⬇ Download harvest data for GenTriSE (CSV)", () => download(fileStem() + "_trial.csv", toCsv(S.harvest)), "ts-btn");
+      btn(foot, "⬇ Download the site file (CSV)", () => download(fileStem() + "_site.csv", siteCsv()), "ts-btn ghost");
+      const a = document.createElement("a"); a.href = GENTRISE_URL; a.target = "_blank"; a.rel = "noopener"; a.className = "ts-btn t3-link"; a.textContent = "Open GenTriSE to analyse it ↗"; foot.appendChild(a);
+      btn(foot, "Finish simulation 1", () => { if (opts.onComplete) opts.onComplete(record()); say("good", "Saved", "Your field, design and harvest carry over to the next simulation."); }, "ts-btn ghost"); }
   }
   function questionForm(foot) {
     const Q = [
@@ -326,7 +345,37 @@ function mount(root, opts) {
       for (let c = 0; c < 7; c++) { const i = r * 7 + c, lab = S.labels[i]; m += "<td style='background:" + (lab ? ECOL[lab] : "#F4F1E8") + "'><small>" + (i + 1) + "</small>" + (lab || "") + "</td>"; } m += "</tr>"; }
     return m + "</table></div>";
   }
-  const record = () => ({ field: S.field, design: S.design, reps: S.reps, labels: S.labels, mistakes: S.mistakes, log: S.log });
+  const record = () => ({ site: S.site, design: S.design, reps: S.reps, labels: S.labels, harvest: S.harvest, mistakes: S.mistakes, log: S.log });
+  const fileStem = () => envName().toLowerCase().replace(/\W+/g, "_") + "_" + (S.design || "trial");
+  function download(name, text) { const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([text], { type: "text/csv" })); a.download = name; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 500); window.SIM_LAST_DOWNLOAD = { name, text }; }
+  function siteCsv() { const x = S.site; return "env,latitude,longitude,start,end,note\n\"" + envName() + "\"," + x.site.lat.toFixed(2) + "," + x.site.lon.toFixed(2) + "," + x.dates.start + "," + x.dates.end + ",\"BreedLab simulated trial: " + x.site.name.replace(/"/g, "") + "\"\n"; }
+  function plotsForEngine() { const g = grid(S.reps), seen = {};
+    return g.plots.map(p => { const e = S.labels[p.i]; seen[e] = (seen[e] || 0) + 1;
+      return { plot: p.i + 1, rep: S.design === "rcbd" ? p.r + 1 : seen[e], row: p.r + 1, col: p.c + 1, x: (p.x0 + p.x1) / 2, z: (p.z0 + p.z1) / 2, entry: e }; }); }
+  function harvestHtml() { const q = quickSummary(S.harvest), sy = siteYield(S.site.climate, S.site.soil);
+    return "<div class='ts-card'><b>Harvest: " + S.harvest.length + " plots</b><p>Grain yield at 15% moisture, mean " + q.grand.toFixed(2) + " t/ha. Last season at " + esc(envName()) + " gave an attainable yield of about " + sy.mean.toFixed(1) + " t/ha" +
+      (sy.stress > 0.3 ? ", with clear drought stress." : ".") + "</p><p>Variety means (not yet tested for significance): " + q.means.map(m => esc(m.g) + " " + m.m.toFixed(2)).join(", ") + ".</p>" +
+      "<p>Download the file and open it in GenTriSE (single trial analysis) to run the ANOVA for your design, compare the varieties with the check, and see whether the differences are real. Add the site file to see the season's climate.</p></div>"; }
+  let maize = null;
+  function fastForward() {
+    if (S.harvest || !S.site) return; commit();
+    S.harvest = harvest(plotsForEngine(), S.site, { seed: seed + 7, env: envName(), fieldDepth: FIELD.d }); shot("grow", 1600);
+    const g = grid(S.reps), per = tier.low ? [3, 5] : [5, 8], n = g.plots.length * per[0] * per[1], mean = S.harvest.reduce((a, r) => a + r.yield, 0) / S.harvest.length;
+    if (maize) { scene.remove(maize); maize.geometry.dispose(); }
+    maize = new THREE.InstancedMesh(maizeGeometry(), new THREE.MeshStandardMaterial({ roughness: 0.8 }), n); maize.castShadow = tier.shadows; maize.receiveShadow = true; scene.add(maize);
+    const spots = [], col = new THREE.Color(), rr = rng(seed + 3);
+    g.plots.forEach((p, k) => { const h1 = S.harvest[k], f = h1.yield / mean;
+      for (let a = 0; a < per[0]; a++) for (let b = 0; b < per[1]; b++) { const x = p.x0 + (a + 0.5) * (p.x1 - p.x0) / per[0] + (rr() - 0.5) * 0.08, z = p.z0 + 0.35 + (b + 0.5) * (p.z1 - p.z0 - 0.7) / per[1];
+        spots.push({ x, z, ht: h1.plant_height / 100 * (0.9 + 0.2 * rr()), f, rot: rr() * 6.3 }); } });
+    const M4 = new THREE.Matrix4(), Q = new THREE.Quaternion(), V = new THREE.Vector3(), SC = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0);
+    const setAll = k => spots.forEach((s2, i) => { const gk = Math.min(1, k * 1.15), w = 0.35 + 0.65 * gk;
+      M4.compose(V.set(s2.x, h(s2.x, s2.z), s2.z), Q.setFromAxisAngle(UP, s2.rot), SC.set(w, Math.max(0.03, s2.ht * gk), w)); maize.setMatrixAt(i, M4);
+      col.setHSL(0.27 - 0.08 * Math.max(0, 1 - s2.f) - (k > 0.85 ? (k - 0.85) * 0.6 : 0), 0.5, 0.36 + 0.05 * Math.min(1.3, s2.f)); maize.setColorAt(i, col); });
+    setAll(0);
+    S.growing = true; render();
+    anim(9000, k => { setAll(k); maize.instanceMatrix.needsUpdate = true; if (maize.instanceColor) maize.instanceColor.needsUpdate = true; hint.textContent = "Season: day " + Math.round(k * (S.site.climate.days || 120)) + " of " + (S.site.climate.days || 120); },
+      () => { S.growing = false; say("good", "Harvested " + S.harvest.length + " plots", "Download the data and analyse it in GenTriSE."); render(); });
+  }
 
   // ------------------------------------------------------------------ design cards
   function openDesign() {
@@ -396,7 +445,7 @@ function mount(root, opts) {
     say("good", "Ticket: " + S.ticket, "Push its stake into the next plot of " + (S.design === "rcbd" ? "block 1" : "row 1") + ", left to right (highlighted)."); render();
   }
   function act(hit) {
-    if (!hit || S.ploughing || S.pegAnim !== undefined) return;
+    if (!hit || S.ploughing || S.growing || S.pegAnim !== undefined) return;
     const [kind, id] = hit.split(":"), sid = st().id;
     if (kind === "tool") { if (S.held && S.held === id) { S.held = null; S.pegA = null; render(); return; } if (S.held && S.held !== "ticket") { S.held = null; S.pegA = null; } return pickTool(id); }
     if (kind === "tractor") { if (sid !== "plough") return wrong("Not now", sid === "question" || sid === "design" ? "The land is prepared after the design is chosen." : "The land is already ploughed."); if (S.ploughed) return; S.held = "tractor"; render(); return; }
@@ -514,14 +563,32 @@ function mount(root, opts) {
 
   // ------------------------------------------------------------------ start screen
   function start() {
-    overlay.innerHTML = "<div class='ts-modal ts-start'><div class='ts-kicker'>BreedLab 3D simulation</div><h2>From question to field map</h2>" +
-      "<p>You are the breeder in charge of a maize variety trial at Nyankpala. The field has been chosen for you. State the question, choose the design and the number of replicates, then plough, lay out, randomise and label the plots with real tools. Drag to look around; the notebook on the right guides you.</p>" +
+    overlay.innerHTML = "<div class='ts-modal ts-start'><div class='ts-kicker'>BreedLab 3D simulation</div><h2>From question to harvest</h2>" +
+      "<p>You are the breeder in charge of a maize variety trial. Choose where it runs: the simulation loads that site's soil and last season's weather, so the harvest behaves like a real trial there. Then state the question, choose the design, lay out the plots with real tools, and fast-forward to harvest.</p>" +
+      "<h4>Where is the trial?</h4><div class='t3-loc'><select id='t3-station'>" + STATIONS.map(x => "<option value='" + x.id + "'>" + esc(x.name) + "</option>").join("") + "<option value='custom'>Another place (enter coordinates)</option></select>" +
+      "<div class='t3-custom' hidden><input id='t3-lat' inputmode='decimal' placeholder='Latitude, e.g. 9.40'><input id='t3-lon' inputmode='decimal' placeholder='Longitude, e.g. -1.00'><button type='button' class='ts-btn ghost' id='t3-gps'>Use my location</button></div><small id='t3-zone'></small></div>" +
       "<h4>Choose your level</h4><div class='ts-levels'><button class='ts-level sel' data-l='guided'><b>Guided</b><span>Targets glow and every step is spelled out.</span></button>" +
       "<button class='ts-level' data-l='own'><b>On my own</b><span>No highlights. Mistakes are still caught and explained.</span></button></div>" +
-      "<div class='ts-modal-foot'><button class='ts-btn' id='ts-start'>▶ Start</button></div></div>";
+      "<div class='ts-modal-foot'><span id='t3-status'></span><button class='ts-btn' id='ts-start'>▶ Load the site and start</button></div></div>";
     overlay.className = "ts-overlay show";
+    const sel = overlay.querySelector("#t3-station"), cust = overlay.querySelector(".t3-custom"), zone = overlay.querySelector("#t3-zone"), status = overlay.querySelector("#t3-status");
+    const showZone = () => { const st0 = STATIONS.find(x => x.id === sel.value); cust.hidden = !!st0; zone.textContent = st0 ? st0.zone + ". Main season from " + st0.start + " to " + st0.end + " (month-day)." : "Enter decimal degrees (north and east are positive)."; };
+    sel.onchange = showZone; showZone();
+    overlay.querySelector("#t3-gps").onclick = () => { if (!navigator.geolocation) { status.textContent = "This device cannot share its location."; return; }
+      status.textContent = "Finding your location..."; navigator.geolocation.getCurrentPosition(pos => { overlay.querySelector("#t3-lat").value = pos.coords.latitude.toFixed(3); overlay.querySelector("#t3-lon").value = pos.coords.longitude.toFixed(3); status.textContent = ""; },
+        () => { status.textContent = "Location was not shared; type the coordinates instead."; }, { timeout: 10000 }); };
     overlay.querySelectorAll(".ts-level").forEach(b => { b.onclick = () => { S.level = b.getAttribute("data-l"); overlay.querySelectorAll(".ts-level").forEach(x => x.classList.toggle("sel", x === b)); }; });
-    overlay.querySelector("#ts-start").onclick = () => { overlay.className = "ts-overlay"; stageStart = clone(S); render(); };
+    overlay.querySelector("#ts-start").onclick = async () => {
+      let site = STATIONS.find(x => x.id === sel.value);
+      if (!site) { const lat = parseFloat(overlay.querySelector("#t3-lat").value), lon = parseFloat(overlay.querySelector("#t3-lon").value);
+        if (!(Math.abs(lat) <= 60) || !(Math.abs(lon) <= 180)) { status.textContent = "Enter a latitude between -60 and 60 and a longitude between -180 and 180."; return; }
+        const sea = seasonFor(lat, lon); site = { id: "custom", name: "Site at " + lat.toFixed(2) + ", " + lon.toFixed(2), lat, lon, start: sea.start, end: sea.end, zone: sea.zone }; }
+      const b = overlay.querySelector("#ts-start"); b.disabled = true; status.textContent = "Loading soil (SoilGrids) and last season's weather (NASA POWER)...";
+      S.site = await loadSite(site, opts.siteFetch ? { fetch: opts.siteFetch } : {});
+      overlay.className = "ts-overlay"; stageStart = clone(S); render();
+      const approx = S.site.approxClimate || S.site.approxSoil;
+      say(approx ? "warn" : "good", "Site loaded: " + envName(), approx ? "Live data could not be reached, so approximate zone values are used. The notebook says which." : "Measured soil and last season's weather are in your field card.");
+    };
   }
   render(); start();
 
@@ -532,7 +599,8 @@ function mount(root, opts) {
     if (!obj) return null; const box = new THREE.Box3().setFromObject(obj), c = box.getCenter(new THREE.Vector3()); if (hit.startsWith("plot:")) c.y = box.max.y;
     c.project(camera); const rb = cv.getBoundingClientRect(); return { x: rb.left + (c.x + 1) / 2 * rb.width, y: rb.top + (1 - c.y) / 2 * rb.height };
   }
-  return { state: () => S, screenOf, busy: () => !!camTween || anims.length > 0, tier };
+  return { state: () => S, screenOf, busy: () => !!camTween || anims.length > 0, tier,
+    load: o => { S = Object.assign(freshState(), clone(o)); stageStart = clone(S); history = []; overlay.className = "ts-overlay"; render(); } };
 }
 
 window.BreedTrial3D = { mount };
