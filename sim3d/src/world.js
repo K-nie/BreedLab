@@ -139,7 +139,7 @@ export function buildWorld(scene, tier, seed) {
   for (let k = 0; k < (tier.low ? 70 : 160); k++) { const side = r(); let x, z;
     if (side < 0.45) { x = -120 + r() * 240; z = -34 - r() * 90; } else if (side < 0.7) { x = -36 - r() * 80; z = -30 + r() * 52; }
     else if (side < 0.9) { x = 36 + r() * 90; z = -24 + r() * 46; } else { x = -150 + r() * 300; z = 34 + r() * 40; }
-    if (Math.abs(x - 34) < 8 && Math.abs(z + 26) < 8) continue; if (z > 28 && Math.abs(x) < 70) continue; spots.push([x, z, 0.8 + r() * 0.9, r()]); }
+    if (Math.abs(x - 34) < 8 && Math.abs(z + 26) < 8) continue; if (Math.abs(x + 42) < 17 && Math.abs(z - 4) < 14) continue; if (z > 28 && Math.abs(x) < 70) continue; spots.push([x, z, 0.8 + r() * 0.9, r()]); }
   const trunkG = new THREE.CylinderGeometry(0.18, 0.28, 3, 6); trunkG.translate(0, 1.5, 0);
   const trunks = new THREE.InstancedMesh(trunkG, new THREE.MeshStandardMaterial({ color: "#5d4127", roughness: 1 }), spots.length);
   const blobG = new THREE.IcosahedronGeometry(1.7, 1);
@@ -155,7 +155,7 @@ export function buildWorld(scene, tier, seed) {
   // grass tufts around the field
   const tufts = [];
   for (let k = 0; k < (tier.low ? 900 : 3200); k++) { const x = -70 + r() * 140, z = -50 + r() * 90;
-    if (Math.abs(x) < FIELD.w / 2 + 0.6 && Math.abs(z) < FIELD.d / 2 + 0.6) continue; if (Math.abs(z - streamZ(x)) < 1.9) continue; if (Math.abs(x + 27) < 1.8 && z < 24) continue;
+    if (Math.abs(x) < FIELD.w / 2 + 0.6 && Math.abs(z) < FIELD.d / 2 + 0.6) continue; if (Math.abs(z - streamZ(x)) < 1.9) continue; if (Math.abs(x + 27) < 1.8 && z < 24) continue; if (x > -47.5 && x < -27.5 && z > -6 && z < 12) continue;
     tufts.push([x, z, r(), r()]); }
   const blade = (a, lean) => { const c = new THREE.ConeGeometry(0.05, 0.42, 3); c.translate(0, 0.21, 0); c.rotateZ(lean); c.rotateY(a); return c; };
   const tg = mergeGeometries([blade(0, 0.25), blade(2.1, 0.35), blade(4.2, 0.2), blade(1, 0.05), blade(3.3, 0.4)]);

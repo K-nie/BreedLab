@@ -9,6 +9,7 @@ import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { buildWorld, h, FIELD, groundPatch } from "./world.js";
 import { toolModel, pegModel, stakeModel, tractorModel, workerModel, maizeGeometry, M } from "./tools.js";
+import { buildFarmhouse, itemModel } from "./farmhouse.js";
 import { STATIONS, seasonFor, loadSite, dayMonth } from "./site.js";
 import { harvest, toCsv, quickSummary, siteYield } from "./engine.js";
 const GENTRISE_URL = "https://gentrise-app.share.connect.posit.cloud/";
@@ -42,6 +43,9 @@ const STAGES = [
   { id: "plough", title: "Prepare the land", shot: "plough",
     context: "Plough and harrow the whole field the same way before marking any plot.",
     subs: ["Click the tractor.", "Choose the ploughing direction on the field."] },
+  { id: "store", title: "Collect the tools", shot: "store",
+    context: "The land is ready. Fetch what you need to lay out and label the plots from the tool store in the farmhouse. Click a tool to put it in the wheelbarrow.",
+    subs: ["Choose the tools for measuring, marking corners, marking blocks, randomising and labelling.", "Take the wheelbarrow to the field."] },
   { id: "layout", title: "Lay out the plots", shot: "corner",
     context: "Plots are 3.75 m wide (5 rows at 75 cm) and 5 m long, with 1 m alleys between blocks. Start from a straight base line with a square corner.",
     subs: ["Pick up the tape measure and run the base line between the two front corner pegs.", "Square the left corner: put the side peg where the 3-4-5 diagonal reads 5.00 m.", "Pick up the pegs and mallet and peg every plot corner.", "Mark the blocks with string across the slope."] },
@@ -50,7 +54,13 @@ const STAGES = [
     subs: ["Draw a ticket from the hat.", "Put the stake in the next plot, left to right.", "Finish the first block.", "Randomise the remaining plots the same way."] },
   { id: "done", title: "Field map ready", shot: "done",
     context: "Your field is laid out and every plot is labelled. Simulation 2 (seed and planting) starts from this field.",
-    subs: ["Check your field map and the summary of your choices.", "Fast-forward the season to harvest.", "Download the harvest data and analyse it in GenTriSE."] }
+    subs: ["Check your field map and the summary of your choices.", "Fast-forward the season to harvest.", "Download the harvest data and analyse it in GenTriSE."] },
+  { id: "dry", title: "Dry the seed", shot: "dry",
+    context: "The grain from each block is spread on tarpaulins on the drying floor. Seed must be dried before storage: above about 13% moisture it heats, moulds and loses germination. Read the moisture meter each day.",
+    subs: ["Dry the grain in the sun and read the meter each day.", "Bag the seed once it is dry enough to store."] },
+  { id: "cold", title: "Store the seed", shot: "cold",
+    context: "The seed bags go into the cold room. Set the room for seed you will plant within the next few years, then carry the bags in and shelve them by plot.",
+    subs: ["Set the temperature and humidity of the cold room.", "Carry the seed bags in and shelve them.", "Save your work."] }
 ];
 const DESIGNS = [
   { id: "crd", name: "Completely randomised (CRD)", note: "All plots randomised together, no blocks." },
@@ -64,7 +74,7 @@ const toolName = id => (TOOLS.find(t => t.id === id) || {}).name || (id === "tic
 
 function freshState() {
   return { stage: 0, level: "guided", answers: {}, field: "C", design: null, reps: null, ploughed: 0, ploughing: false,
-    baseline: false, square: false, pegged: 0, pegA: null, strings: [], labels: {}, ticket: null, next: -1, held: null, mistakes: 0, log: [] };
+    kit: [], moist: null, mlog: [], bagged: false, coldSet: false, stored: false, baseline: false, square: false, pegged: 0, pegA: null, strings: [], labels: {}, ticket: null, next: -1, held: null, mistakes: 0, log: [] };
 }
 
 function detectTier(q) {
@@ -107,6 +117,7 @@ function mount(root, opts) {
   const controls = new OrbitControls(camera, renderer.domElement);
   controls.enableDamping = true; controls.dampingFactor = 0.08; controls.minDistance = 6; controls.maxDistance = 95; controls.maxPolarAngle = 1.38; controls.screenSpacePanning = false;
   const W = buildWorld(scene, tier, seed);
+  const FH = buildFarmhouse(scene, tier);
   const tractor = tractorModel(); tractor.traverse(o => { o.userData.hit = "tractor"; }); scene.add(tractor);
   const workers = [workerModel("#d9893b"), workerModel("#3f7fb5")];
   workers[0].position.set(X0 - 4, 0, 20.5); workers[1].position.set(X1 + 4.5, 0, 20); workers[0].rotation.y = 0.6; workers[1].rotation.y = -0.4;
@@ -116,7 +127,15 @@ function mount(root, opts) {
   const pegProto = pegModel(), bluePeg = pegModel("blue");
   const stakeProto = {}; ENTRIES.forEach(e => { stakeProto[e] = stakeModel(e, ECOL[e]); });
   const toolProto = {}; TOOLS.forEach(t => { toolProto[t.id] = toolModel(t.id); });
-  const glowMat = new THREE.MeshBasicMaterial({ color: "#fffbe8", transparent: true, opacity: 0.55, depthWrite: false });
+  const STORE = [{ id: "tape", need: 1 }, { id: "pegs", need: 1 }, { id: "reel", need: 1 }, { id: "hat", need: 1 }, { id: "stakes", need: 1 },
+    { id: "hoe", name: "Hoe", why: "The hoe is for weeding once the crop is up. Laying out needs tools for measuring and marking." },
+    { id: "cutlass", name: "Cutlass", why: "The field is already cleared and ploughed, so there is nothing to cut while laying out." },
+    { id: "sprayer", name: "Knapsack sprayer", why: "The sprayer is for herbicide or insecticide. Nothing is sprayed while the plots are marked out." },
+    { id: "watering", name: "Watering can", why: "Plots are not watered while they are being marked out." }];
+  const itemProto = {}; STORE.forEach(it => { if (!it.need) itemProto[it.id] = itemModel(it.id); });
+  const seedBag = itemModel("seedbag"), meter = itemModel("meter");
+  const storeName = it => it.need ? toolName(it.id) : it.name;
+  const glowMat = new THREE.MeshBasicMaterial({ color: "#ffd84a", transparent: true, opacity: 0.75, depthWrite: false });
   const hiMat = new THREE.MeshBasicMaterial({ color: "#ffd84a", transparent: true, opacity: 0.32, depthWrite: false });
   const plotMat = new THREE.MeshBasicMaterial({ color: "#fff6d5", transparent: true, opacity: 0.07, depthWrite: false });
   const stringMat = new THREE.MeshStandardMaterial({ color: "#ffffff", roughness: 0.6 });
@@ -141,6 +160,7 @@ function mount(root, opts) {
   // ------------------------------------------------------------------ camera shots
   const SHOTS = { wide: [[3, 12.5, 54], [0, -0.5, -1]], plough: [[0, 15, 52], [3, -0.5, 3]], corner: [[0, 15, 49], [0, -0.8, 6]], square: [[-9, 7, 21], [-14, -0.6, 7]],
     pegs: [[0, 21, 43], [0, -0.5, 0]], grow: [[-18, 9, 30], [-4, 0.6, 2]], done: [[-3, 18, 45], [-3.5, -0.5, 0]], label: [[-5, 8.5, 25], [-4, -0.5, 3]] };
+  Object.assign(SHOTS, FH.shots);
   let camTween = null;
   function shot(name, ms) { const s = SHOTS[name] || SHOTS.wide; camTween = { t0: performance.now(), dur: ms || 1500, p0: camera.position.clone(), t0v: controls.target.clone(), p1: new THREE.Vector3(...s[1]).add(new THREE.Vector3(...s[0]).sub(new THREE.Vector3(...s[1])).multiplyScalar(Math.max(1, Math.sqrt(1.3 / camera.aspect)))), t1: new THREE.Vector3(...s[1]) }; }
   function dolly(f) { const d = camera.position.clone().sub(controls.target).multiplyScalar(f); const len = THREE.MathUtils.clamp(d.length(), controls.minDistance, controls.maxDistance); camera.position.copy(controls.target).add(d.setLength(len)); }
@@ -165,7 +185,7 @@ function mount(root, opts) {
 
   function clearDyn() { dyn.traverse(o => { if (o.userData.own && o.geometry) o.geometry.dispose(); }); dyn.clear(); labels.forEach(l => l.d.remove()); labels = []; }
   function build() {
-    clearDyn();
+    clearDyn(); farmBuild();
     const id = STAGES[S.stage].id, guided = S.level === "guided", g = S.reps ? grid(S.reps) : null;
     // plough direction choices
     if (id === "plough" && S.held === "tractor") {
@@ -189,6 +209,24 @@ function mount(root, opts) {
     if (S.design === "rcbd" && S.pegged && S.strings.length === S.reps - 1) for (let r = 0; r < S.reps; r++) label("Block " + (r + 1), at(X0 - 3.2, g.zTop + r * (PL + AL) + PL / 2, 0.6), "dark");
     if (S.pegged) g.plots.forEach(p => { const lab = S.labels[p.i]; if (lab) { const o = put(stakeProto[lab], p.x0 + 0.5, p.z1 - 0.35, null, 1.5); if (S.justPlaced === p.i) dropIn(o); } });
     if (id === "random" && S.next >= 0 && guided && S.held === "ticket") { const np = g.plots[S.next]; quadOn(np.x0, np.x1, np.z0, np.z1, hiMat, null, 0.08); }
+  }
+  function farmBuild() {
+    const id = STAGES[S.stage].id, sp = FH.spots, up = (v, y) => v.clone().add(new THREE.Vector3(0, y, 0));
+    const barrow = itemModel("barrow"); barrow.position.copy(sp.barrow); barrow.rotation.y = Math.PI / 2; barrow.userData.own = false; add(barrow);
+    STORE.forEach(it => { const proto = it.need ? toolProto[it.id] : itemProto[it.id], o = proto.clone(), k = S.kit.indexOf(it.id);
+      if (k >= 0) { o.scale.setScalar(1.3); o.position.copy(sp.barrow).add(new THREE.Vector3(-0.2 + (k % 2) * 0.3, 0.45, -0.35 + Math.floor(k / 2) * 0.32)); add(o); return; }
+      o.scale.setScalar(it.need ? 2.2 : 1.25); o.position.copy(sp[it.id]); if (it.need) o.rotation.y = Math.PI / 2; add(o, id === "store" ? "store:" + it.id : null);
+      if (id === "store") { const b = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.6, 0.55), new THREE.MeshBasicMaterial({ visible: false })); b.position.copy(up(sp[it.id], 0.25)); b.userData.own = true; add(b, "store:" + it.id);
+        label(storeName(it), up(sp[it.id], it.id === "hoe" ? 1.45 : 0.62)); } });
+    if (id === "store" && S.kit.length) label("Wheelbarrow: " + S.kit.length + " of 5", up(sp.barrow, 1.3), "dark");
+    const drying = id === "dry" && !S.bagged, m = S.moist === null ? 26 : S.moist, col = new THREE.Color("#c98d22").lerp(new THREE.Color("#f0cf6a"), Math.min(1, (26 - m) / 14));
+    FH.heaps.forEach(hp => { hp.visible = drying; hp.material.color.copy(col); });
+    if (drying) { const mt = meter.clone(); mt.scale.setScalar(2.2); mt.position.copy(FH.tarps[2]).add(new THREE.Vector3(0.9, 0, 1.1)); add(mt); label("Moisture " + m.toFixed(1) + "%", up(mt.position, 0.75), "wide"); }
+    if (S.bagged) for (let i = 0; i < 28; i++) { const b = seedBag.clone(); b.scale.setScalar(1.3);
+      if (S.stored) b.position.copy(FH.coldShelves[i]); else b.position.copy(FH.tarps[0]).add(new THREE.Vector3(-0.9 + (i % 7) * 0.3, 0, 2.2 + Math.floor(i / 7) * 0.32));
+      add(b, id === "cold" && !S.stored ? "bags" : null); }
+    if (id === "cold" && S.bagged && !S.stored) { label("Seed bags (28 plots)", FH.tarps[0].clone().add(new THREE.Vector3(0, 0.9, 2.7))); if (S.level === "guided" && S.coldSet) glow(FH.tarps[0].x, FH.tarps[0].z + 2.7, 1.6); }
+    FH.setDisplay(S.coldSet ? 5 : 27, S.coldSet ? 40 : 78);
   }
   function hitBox(x, z, hit, w) { const b = new THREE.Mesh(new THREE.BoxGeometry(w || 1.4, 1.8, w || 1.4), new THREE.MeshBasicMaterial({ visible: false })); b.position.copy(at(x, z, 0.8)); b.userData.own = true; b.userData.hit = hit; return b; }
   function arrow(xa, za, xb, zb, color, hit) {
@@ -263,6 +301,9 @@ function mount(root, opts) {
     if (id === "question") return ["objective", "check", "response", "diff"].filter(k => S.answers[k]).length;
     if (id === "design") return S.design ? 1 : 0;
     if (id === "plough") return S.held === "tractor" ? 1 : 0;
+    if (id === "store") return S.kit.length >= 5 ? 1 : 0;
+    if (id === "dry") return S.bagged ? 1 : 0;
+    if (id === "cold") return !S.coldSet ? 0 : !S.stored ? 1 : 2;
     if (id === "layout") return !S.baseline ? 0 : !S.square ? 1 : !S.pegged ? 2 : 3;
     if (id === "random") { const n = Object.keys(S.labels).length; return n >= 7 ? 3 : n === 0 && !S.ticket ? 0 : S.ticket ? 1 : 2; }
     return 0;
@@ -273,7 +314,7 @@ function mount(root, opts) {
     build(); renderNotebook(); setGhost();
     TOOLS.forEach(t => { t.btn.classList.toggle("held", S.held === t.id); t.btn.classList.toggle("glow", S.level === "guided" && suggestTool() === t.id); });
     tray.style.display = ["layout", "random"].includes(st().id) ? "" : "none";
-    hint.textContent = S.held ? "Holding: " + toolName(S.held) + ". Click where to use it; click the tool again to put it back." : (["layout", "random"].includes(st().id) ? "Pick a tool from the tray. Drag to look around." : st().id === "plough" ? "Click the tractor. Drag to look around." : "Drag to look around the field. Answer in the notebook.");
+    hint.textContent = S.held ? "Holding: " + toolName(S.held) + ". Click where to use it; click the tool again to put it back." : (["layout", "random"].includes(st().id) ? "Pick a tool from the tray. Drag to look around." : st().id === "plough" ? "Click the tractor. Drag to look around." : st().id === "store" ? "Click a tool on the shelves to put it in the wheelbarrow." : st().id === "cold" ? "Set the room in the notebook, then carry the bags in." : "Drag to look around the field. Answer in the notebook.");
     bUndo.disabled = !history.length;
   }
   function suggestTool() { const id = st().id; if (S.held) return null;
@@ -288,6 +329,9 @@ function mount(root, opts) {
     s.subs.forEach((x, k) => { let c = s.id === "done" ? "now" : k < si ? "done" : k === si ? "now" : ""; if (S.level === "own" && c === "") c = "dim";
       h1 += "<div class='ts-sub " + c + "'><div class='k'><span>" + String.fromCharCode(97 + k) + "</span></div><div>" + esc(x) + "</div></div>"; });
     if (s.id === "done") h1 += (S.harvest && !S.growing ? harvestHtml() : "") + summaryHtml();
+    if (s.id === "store") h1 += "<div class='ts-card'><b>In the wheelbarrow</b><p>" + (S.kit.length ? S.kit.map(k => esc(toolName(k))).join(", ") : "Nothing yet.") + "</p></div>";
+    if (s.id === "dry") h1 += "<div class='ts-card'><b>Moisture meter readings</b><p>" + S.mlog.map((m, d) => "Day " + d + ": " + m.toFixed(1) + "%").join("<br>") + "</p><p class='ts-small'>Safe to store: 13% or below.</p></div>";
+    if (s.id === "cold" && S.stored) h1 += "<div class='ts-card'><b>Seed in store</b><p>28 plot bags at " + S.moist.toFixed(1) + "% moisture, kept at 5 °C and 40% relative humidity. Seed kept like this stays viable for several years, so it can be planted again or shared.</p></div>";
     if (s.id === "random" || s.id === "done") h1 += fieldMapHtml();
     h1 += "</div><div class='ts-nb-foot'></div>";
     nb.innerHTML = h1;
@@ -299,7 +343,12 @@ function mount(root, opts) {
     if (s.id === "done" && S.harvest && !S.growing) { btn(foot, "Download harvest data for GenTriSE (CSV)", () => download(fileStem() + "_trial.csv", toCsv(S.harvest)), "ts-btn");
       btn(foot, "Download the site file (CSV)", () => download(fileStem() + "_site.csv", siteCsv()), "ts-btn ghost");
       const a = document.createElement("a"); a.href = GENTRISE_URL; a.target = "_blank"; a.rel = "noopener"; a.className = "ts-btn t3-link"; a.textContent = "Open GenTriSE (opens a new tab)"; foot.appendChild(a);
-      btn(foot, "Finish simulation 1", () => { if (opts.onComplete) opts.onComplete(record()); say("good", "Saved", "Your field, design and harvest carry over to the next simulation."); }, "ts-btn ghost"); }
+      btn(foot, "Next: dry and store the seed", () => { next(); S.moist = 26; S.mlog = [26]; stageStart = clone(S); render(); }, "ts-btn ghost"); }
+    if (s.id === "store" && S.kit.length >= 5) btn(foot, "Take the wheelbarrow to the field", () => { say("good", "Tools at the field", "Start with the tape measure on the front corners."); next(); render(); }, "ts-btn");
+    if (s.id === "dry") { btn(foot, "Dry one more day in the sun", dryDay, "ts-btn ghost"); btn(foot, "Bag the seed now", bagSeed, "ts-btn"); }
+    if (s.id === "cold" && !S.coldSet) coldForm(foot);
+    if (s.id === "cold" && S.coldSet && !S.stored) btn(foot, "Carry the seed bags into the cold room", carryBags, "ts-btn");
+    if (s.id === "cold" && S.stored) btn(foot, "Finish simulation 1", () => { if (opts.onComplete) opts.onComplete(record()); say("good", "Saved", "Your field, design, harvest and stored seed carry over to the next simulation."); }, "ts-btn");
   }
   function questionForm(foot) {
     const Q = [
@@ -345,7 +394,7 @@ function mount(root, opts) {
       for (let c = 0; c < 7; c++) { const i = r * 7 + c, lab = S.labels[i]; m += "<td style='background:" + (lab ? ECOL[lab] : "#F4F1E8") + "'><small>" + (i + 1) + "</small>" + (lab || "") + "</td>"; } m += "</tr>"; }
     return m + "</table></div>";
   }
-  const record = () => ({ site: S.site, design: S.design, reps: S.reps, labels: S.labels, harvest: S.harvest, mistakes: S.mistakes, log: S.log });
+  const record = () => ({ site: S.site, kit: S.kit, seedMoisture: S.moist, storage: S.stored ? { tempC: 5, rh: 40 } : null, design: S.design, reps: S.reps, labels: S.labels, harvest: S.harvest, mistakes: S.mistakes, log: S.log });
   const fileStem = () => envName().toLowerCase().replace(/\W+/g, "_") + "_" + (S.design || "trial");
   function download(name, text) { const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([text], { type: "text/csv" })); a.download = name; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 500); window.SIM_LAST_DOWNLOAD = { name, text }; }
   function siteCsv() { const x = S.site; return "env,latitude,longitude,start,end,note\n\"" + envName() + "\"," + x.site.lat.toFixed(2) + "," + x.site.lon.toFixed(2) + "," + x.dates.start + "," + x.dates.end + ",\"BreedLab simulated trial: " + x.site.name.replace(/"/g, "") + "\"\n"; }
@@ -449,12 +498,45 @@ function mount(root, opts) {
     const [kind, id] = hit.split(":"), sid = st().id;
     if (kind === "tool") { if (S.held && S.held === id) { S.held = null; S.pegA = null; render(); return; } if (S.held && S.held !== "ticket") { S.held = null; S.pegA = null; } return pickTool(id); }
     if (kind === "tractor") { if (sid !== "plough") return wrong("Not now", sid === "question" || sid === "design" ? "The land is prepared after the design is chosen." : "The land is already ploughed."); if (S.ploughed) return; S.held = "tractor"; render(); return; }
+    if (kind === "store") return storeItem(id);
+    if (kind === "bags") return carryBags();
     if (kind === "plough") return plough(id);
     if (kind === "corner") return corner(id);
     if (kind === "sq") return squareCorner(id);
     if (kind === "peg") return peg(id);
     if (kind === "plot") return plot(+id);
     if (kind === "field") return onField();
+  }
+  function storeItem(id) {
+    if (st().id !== "store") return;
+    const it = STORE.find(x => x.id === id); if (!it || S.kit.includes(id)) return;
+    if (!it.need) return wrong("Not needed for this job", it.why);
+    commit(); S.kit.push(id); say("good", toolName(id) + " in the wheelbarrow", S.kit.length < 5 ? (5 - S.kit.length) + " more to find." : "That is everything for laying out and labelling. Take the wheelbarrow to the field."); render();
+  }
+  function dryDay() { commit(); const k = Math.min(1.2, Math.max(0.6, ((S.site && S.site.climate.rad) || 18.5) / 18.5)); S.moist = Math.round((S.moist - (S.moist - 9) * 0.27 * k) * 10) / 10; S.mlog.push(S.moist); render(); }
+  function bagSeed() {
+    if (S.moist > 13) return wrong("Still too wet to store", "At " + S.moist.toFixed(1) + "% moisture the seed respires, heats and moulds in the bag, and storage insects multiply. Dry it to 13% or below first.");
+    commit(); S.bagged = true; say("good", "Seed bagged at " + S.moist.toFixed(1) + "% moisture", "Each plot's seed goes in its own bag with the plot label inside and outside."); next(); render();
+  }
+  function coldForm(foot) {
+    const Q = [{ k: "temp", label: "Cold room temperature", opts: ["Choose...", "Leave at room temperature, about 27 °C", "5 °C", "-18 °C (freezer)"], ok: 2,
+        why: { 1: "At 27 °C seed ages quickly and weevils breed; germination falls within months.", 3: "Freezing is for genebank seed dried to 3 to 7% moisture and sealed in foil. Seed at about 12% moisture is damaged by ice at -18 °C." } },
+      { k: "rh", label: "Relative humidity", opts: ["Choose...", "Leave it as it is, about 78%", "About 40%, with the dehumidifier on"], ok: 2,
+        why: { 1: "In cool, humid air the seed takes up water again and the cold no longer protects it. Run the dehumidifier to about 40%." } }];
+    S.coldAns = S.coldAns || {};
+    const f = document.createElement("div"); f.className = "ts-form";
+    Q.forEach(q => { const lab = document.createElement("label"); lab.textContent = q.label; const sel = document.createElement("select"); sel.id = "ts-c-" + q.k;
+      q.opts.forEach((o, i) => { const op = document.createElement("option"); op.value = i; op.textContent = o; sel.appendChild(op); });
+      sel.value = S.coldAns[q.k] ? q.ok : 0; if (S.coldAns[q.k]) sel.disabled = true;
+      sel.addEventListener("change", () => { const v = +sel.value; if (!v) return; if (v !== q.ok) { sel.value = 0; return wrong("Rethink this setting", q.why[v]); }
+        commit(); S.coldAns[q.k] = true; if (S.coldAns.temp && S.coldAns.rh) { S.coldSet = true; say("good", "Cold room set to 5 °C and 40% humidity", "A rule of thumb: temperature in °F plus humidity in % should stay below 100. Here it is 41 + 40 = 81."); } render(); });
+      lab.appendChild(sel); f.appendChild(lab); });
+    foot.appendChild(f);
+  }
+  function carryBags() {
+    if (st().id !== "cold" || S.stored) return;
+    if (!S.coldSet) return wrong("Set the room first", "Bring the seed in once the room is at the right temperature and humidity, so it does not sit in warm, damp air.");
+    commit(); S.stored = true; say("good", "28 seed bags shelved", "Bags are shelved in plot order, so any plot's seed can be found from the field map."); render();
   }
   function onField() {
     const sid = st().id;
@@ -476,7 +558,7 @@ function mount(root, opts) {
       tractor.userData.wheels.forEach(w => { w.g.rotation.z = -performance.now() / 300 / w.r; });
       S.ploughed = 0.5; const now = performance.now(); if (now - lastDraw > 140) { W.soil.draw(Math.min(1, (z + FIELD.d / 2 + 1.5) / FIELD.d)); lastDraw = now; }
     }, () => { S.ploughing = false; S.ploughed = 1; W.soil.draw(1); placeTractor(tractorHome.x, tractorHome.z, Math.PI / 2);
-      say("good", "Land ploughed and harrowed across the slope", "Furrows follow the contour and hold water evenly. Next, lay out the plots."); next(); render(); });
+      say("good", "Land ploughed and harrowed across the slope", "Furrows follow the contour and hold water evenly. Next, fetch the tools from the store."); next(); render(); });
   }
   function corner(id) {
     if (S.held !== "tape") return wrong("Pick up the tape measure", "The base line is measured with the tape between the two front corner pegs.");
@@ -554,7 +636,7 @@ function mount(root, opts) {
     const now = performance.now(), t = clock.getElapsedTime();
     if (camTween) { const k = Math.min(1, (now - camTween.t0) / camTween.dur), e = ease(k); camera.position.lerpVectors(camTween.p0, camTween.p1, e); controls.target.lerpVectors(camTween.t0v, camTween.t1, e); if (k >= 1) camTween = null; }
     anims = anims.filter(a => { const k = Math.min(1, (now - a.t0) / a.dur); a.fn(k); if (k >= 1) { if (a.done) a.done(); return false; } return true; });
-    dyn.traverse(o => { if (o.userData.pulse) { const s = 1 + 0.06 * Math.sin(t * 3); o.scale.set(s, s, s); } });
+    dyn.traverse(o => { if (o.userData.pulse) { const s = 1 + 0.18 * Math.sin(t * 5); o.scale.set(s, s, s); } });
     workers.forEach((w, i) => { const L = w.userData.limbs; L.a1.rotation.x = 0.15 * Math.sin(t * 1.3 + i); L.a2.rotation.x = -0.15 * Math.sin(t * 1.3 + i); w.rotation.y += Math.sin(t * 0.4 + i) * 0.0015; });
     W.water.material.color.setHSL(0.56, 0.42, 0.5 + 0.03 * Math.sin(t * 1.7));
     controls.enabled = !camTween; controls.update();

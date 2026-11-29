@@ -159,7 +159,7 @@ function mount(root, opts) {
 
   // ------------------------------------------------------------------ show the state on the plants
   const glows = new THREE.Group(); scene.add(glows);
-  const glowMat = new THREE.MeshBasicMaterial({ color: "#fffbe8", transparent: true, opacity: 0.55, depthWrite: false });
+  const glowMat = new THREE.MeshBasicMaterial({ color: "#ffd84a", transparent: true, opacity: 0.7, depthWrite: false });
   function sync() {
     Object.keys(actors).forEach(id => { const P = actors[id].userData.parts, fem = id === S.fem;
       P.shootBag.visible = !!S.shootBag[id] && !(fem && S.pollinated); P.shootBag.position.y = 0.17; P.shootBag.material.opacity = 0.72;
@@ -179,7 +179,7 @@ function mount(root, opts) {
     if (id === "pollinate") return S.pollen && !S.pollinated ? [earPos(S.fem)] : [];
     return [];
   }
-  function drawGlows() { glows.clear(); targets().forEach(p => { const g = new THREE.Mesh(new THREE.TorusGeometry(0.11, 0.005, 6, 32), glowMat); g.position.copy(p); g.lookAt(camera.position); g.userData.pulse = true; glows.add(g); }); }
+  function drawGlows() { glows.clear(); targets().forEach(p => { const g = new THREE.Mesh(new THREE.TorusGeometry(0.12, 0.009, 8, 28), glowMat); g.position.copy(p); g.lookAt(camera.position); g.userData.pulse = true; glows.add(g); }); }
   function drawLabels() { labels.forEach(l => l.d.remove()); labels = [];
     const id = STAGES[S.stage].id;
     if (["shoot", "prep", "collect", "pollinate", "label"].includes(id)) Object.keys(actors).forEach(a => {
@@ -411,7 +411,7 @@ function mount(root, opts) {
     const now = performance.now(), t = clock.getElapsedTime();
     if (camTween) { const k = Math.min(1, (now - camTween.t0) / camTween.dur), e = ease(k); camera.position.lerpVectors(camTween.p0, camTween.p1, e); controls.target.lerpVectors(camTween.t0v, camTween.t1, e); if (k >= 1) camTween = null; }
     anims = anims.filter(a => { const k = Math.min(1, (now - a.t0) / a.dur); a.fn(k); if (k >= 1) { if (a.done) a.done(); return false; } return true; });
-    glows.children.forEach(g => { const s = 1 + 0.06 * Math.sin(t * 3); g.scale.set(s, s, s); g.lookAt(camera.position); });
+    glows.children.forEach(g => { const s = 1 + 0.15 * Math.sin(t * 5); g.scale.set(s, s, s); g.lookAt(camera.position); });
     if (!busy) Object.values(actors).forEach((a, i) => { a.userData.parts.tassel.rotation.x = 0.03 * Math.sin(t * 1.1 + i); });
     const L = worker.userData.limbs; L.a1.rotation.x = 0.15 * Math.sin(t * 1.3); L.a2.rotation.x = -0.15 * Math.sin(t * 1.3);
     W.water.material.color.setHSL(0.56, 0.42, 0.5 + 0.03 * Math.sin(t * 1.7));
