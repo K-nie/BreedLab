@@ -25,7 +25,7 @@ function mesh(g, m) { const o = new THREE.Mesh(g, m); o.castShadow = true; o.rec
 // An arching strap leaf: rises at its base, then droops towards the tip.
 export function leafGeometry(L, w, rise, droop) {
   const g = new THREE.PlaneGeometry(w, L, 2, 12), p = g.attributes.position;
-  for (let i = 0; i < p.count; i++) { const t = (p.getY(i) + L / 2) / L, half = p.getX(i);
+  for (let i = 0; i < p.count; i++) { const t = Math.min(1, Math.max(0, (p.getY(i) + L / 2) / L)), half = p.getX(i);
     const taper = (1 - Math.pow(t, 1.6) * 0.92) * Math.min(1, 0.45 + t * 4);
     p.setXYZ(i, L * t * 0.92, L * (rise * t - droop * t * t), half * taper + 0.02 * Math.sin(t * 9) * L * 0.1); }
   g.computeVertexNormals(); return g;
@@ -69,7 +69,7 @@ export function plantModel(opts) {
   const tip = mesh(new THREE.ConeGeometry(0.012, 0.05, 8), PM.husk()); tip.position.y = 0.225; ear.add(tip); parts.tip = tip;
   const silksOut = mesh(silkGeometry(true), PM.silk()); silksOut.position.y = 0.245; silksOut.visible = !!opts.silked; ear.add(silksOut); parts.silksOut = silksOut;
   const brush = mesh(silkGeometry(false), PM.silk()); brush.position.y = 0.2; brush.visible = false; ear.add(brush); parts.brush = brush;
-  const sBag = mesh(bagGeometry(0.085, 0.27, 0.05), PM.glassine()); sBag.position.y = 0.17; sBag.visible = false; ear.add(sBag); parts.shootBag = sBag;
+  const sBag = mesh(bagGeometry(0.085, 0.27, 0.05), PM.glassine().clone()); sBag.position.y = 0.17; sBag.visible = false; ear.add(sBag); parts.shootBag = sBag;
   const pBag = mesh(bagGeometry(0.2, 0.4, 0.1), PM.kraft()); pBag.position.y = 0.14; pBag.visible = false; ear.add(pBag); parts.pollBag = pBag;
   // hit boxes (invisible) for the ear shoot and tassel
   const hb = (w, hh, d) => new THREE.Mesh(new THREE.BoxGeometry(w, hh, d), new THREE.MeshBasicMaterial({ visible: false }));
@@ -80,8 +80,9 @@ export function plantModel(opts) {
 
 // A paper bag: an open-ended tube with a folded, closed top.
 export function bagGeometry(w, hh, d) {
-  const g = new THREE.BoxGeometry(w, hh, d, 1, 3, 1), p = g.attributes.position;
-  for (let i = 0; i < p.count; i++) { const y = p.getY(i); if (y > hh / 2 - 0.001) p.setZ(i, p.getZ(i) * 0.25); if (y < -hh / 2 + 0.001) { p.setX(i, p.getX(i) * 0.9); } }
+  const g = new THREE.CylinderGeometry(0.5, 0.5, 1, 16, 6, true), p = g.attributes.position;
+  for (let i = 0; i < p.count; i++) { const y = p.getY(i), t = y + 0.5, fold = t > 0.85 ? 1 - (t - 0.85) / 0.15 * 0.9 : 1;
+    p.setXYZ(i, p.getX(i) * w * (0.96 + 0.04 * Math.sin(y * 9)), y * hh, p.getZ(i) * d * fold); }
   g.computeVertexNormals(); return g;
 }
 

@@ -9,7 +9,7 @@ import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { buildWorld, h, FIELD, groundPatch } from "./world.js";
 import { toolModel, pegModel, stakeModel, tractorModel, workerModel, maizeGeometry, M } from "./tools.js";
-import { STATIONS, seasonFor, loadSite } from "./site.js";
+import { STATIONS, seasonFor, loadSite, dayMonth } from "./site.js";
 import { harvest, toCsv, quickSummary, siteYield } from "./engine.js";
 const GENTRISE_URL = "https://gentrise-app.share.connect.posit.cloud/";
 
@@ -95,9 +95,9 @@ function mount(root, opts) {
   const zoom = el(sceneEl, "t3-zoom"), tray = el(sceneEl, "t3-tray");
   const nb = el(root, "ts-nb");
   const fake = opts.demoCursor ? el(sceneEl, "ts-fakecursor") : null;
-  btn(ctrl, "↺ Restart step", () => { S = clone(stageStart); history = []; overlay.className = "ts-overlay"; render(); });
-  const bUndo = btn(ctrl, "↶ Undo", () => { if (history.length) { S = history.pop(); render(); } });
-  btn(zoom, "+", () => dolly(0.8)); btn(zoom, "−", () => dolly(1.25)); btn(zoom, "⟲", () => shot(STAGES[S.stage].shot), "t3-reset");
+  btn(ctrl, "Restart step", () => { S = clone(stageStart); history = []; overlay.className = "ts-overlay"; render(); });
+  const bUndo = btn(ctrl, "Undo", () => { if (history.length) { S = history.pop(); render(); } });
+  btn(zoom, "+", () => dolly(0.8)); btn(zoom, "−", () => dolly(1.25)); btn(zoom, "Reset", () => shot(STAGES[S.stage].shot), "t3-reset");
   function el(p, c) { const d = document.createElement("div"); d.className = c; p.appendChild(d); return d; }
   function btn(p, label, fn, c) { const b = document.createElement("button"); b.type = "button"; b.innerHTML = label; if (c) b.className = c; b.addEventListener("click", fn); p.appendChild(b); return b; }
 
@@ -116,7 +116,7 @@ function mount(root, opts) {
   const pegProto = pegModel(), bluePeg = pegModel("blue");
   const stakeProto = {}; ENTRIES.forEach(e => { stakeProto[e] = stakeModel(e, ECOL[e]); });
   const toolProto = {}; TOOLS.forEach(t => { toolProto[t.id] = toolModel(t.id); });
-  const glowMat = new THREE.MeshBasicMaterial({ color: "#ffd84a", transparent: true, opacity: 0.75, depthWrite: false });
+  const glowMat = new THREE.MeshBasicMaterial({ color: "#fffbe8", transparent: true, opacity: 0.55, depthWrite: false });
   const hiMat = new THREE.MeshBasicMaterial({ color: "#ffd84a", transparent: true, opacity: 0.32, depthWrite: false });
   const plotMat = new THREE.MeshBasicMaterial({ color: "#fff6d5", transparent: true, opacity: 0.07, depthWrite: false });
   const stringMat = new THREE.MeshStandardMaterial({ color: "#ffffff", roughness: 0.6 });
@@ -158,7 +158,7 @@ function mount(root, opts) {
   const at = (x, z, lift) => new THREE.Vector3(x, h(x, z) + (lift || 0), z);
   function add(o, hit) { if (hit) o.traverse(c => { c.userData.hit = hit; }); dyn.add(o); return o; }
   function put(proto, x, z, hit, s) { const o = proto.clone(); o.position.copy(at(x, z)); if (s) o.scale.setScalar(s); return add(o, hit); }
-  function glow(x, z, s) { const g = new THREE.Mesh(new THREE.TorusGeometry(0.45 * (s || 1), 0.07, 8, 28), glowMat); g.rotation.x = -Math.PI / 2; g.position.copy(at(x, z, 0.08)); g.userData.pulse = true; g.userData.own = true; return add(g); }
+  function glow(x, z, s) { const g = new THREE.Mesh(new THREE.TorusGeometry(0.45 * (s || 1), 0.04, 8, 28), glowMat); g.rotation.x = -Math.PI / 2; g.position.copy(at(x, z, 0.08)); g.userData.pulse = true; g.userData.own = true; return add(g); }
   function rope(pts, rad, m, own) { const curve = new THREE.CatmullRomCurve3(pts); const t = new THREE.Mesh(new THREE.TubeGeometry(curve, Math.max(8, pts.length * 4), rad, 6), m); t.castShadow = true; t.userData.own = true; return add(t); }
   function along(xa, za, xb, zb, lift, n) { const pts = []; for (let k = 0; k <= n; k++) { const x = xa + (xb - xa) * k / n, z = za + (zb - za) * k / n; pts.push(at(x, z, lift)); } return pts; }
   function quadOn(x0, x1, z0, z1, m, hit, lift) { const q = groundPatch(x0, x1, z0, z1, 4, 4, lift || 0.06, m); q.userData.own = true; return add(q, hit); }
@@ -282,7 +282,7 @@ function mount(root, opts) {
 
   function renderNotebook() {
     const s = st(), si = subIdx();
-    let h1 = "<div class='ts-nb-head'><div class='ts-nb-badge'>❖</div><div><small>Field notebook</small><b>Simulation 1: Plan and lay out the trial</b></div></div>";
+    let h1 = "<div class='ts-nb-head'><div><small>Field notebook</small><b>Simulation 1: Plan and lay out the trial</b></div></div>";
     h1 += "<div class='ts-nb-stages'>" + STAGES.map((x, k) => "<span class='" + (k < S.stage ? "done" : k === S.stage ? "now" : "") + "' title='" + esc(x.title) + "'>" + (k + 1) + "</span>").join("") + "</div>";
     h1 += "<div class='ts-nb-title'>" + (S.stage + 1) + ". " + esc(s.title) + "</div><div class='ts-nb-body'><div class='ts-ctx'>" + esc(contextOf(s)) + "</div>" + (s.id === "question" ? siteCard() : "");
     s.subs.forEach((x, k) => { let c = s.id === "done" ? "now" : k < si ? "done" : k === si ? "now" : ""; if (S.level === "own" && c === "") c = "dim";
@@ -295,10 +295,10 @@ function mount(root, opts) {
     if (s.id === "question") questionForm(foot);
     if (s.id === "design") btn(foot, S.design ? "Change design or replicates" : "Open the design cards", openDesign, "ts-btn");
     if (s.id === "random" && Object.keys(S.labels).length >= 7 && Object.keys(S.labels).length < 7 * S.reps) btn(foot, "Randomise and label the remaining plots", autoRandom, "ts-btn");
-    if (s.id === "done" && !S.harvest) btn(foot, "⏩ Fast-forward the season to harvest", fastForward, "ts-btn");
-    if (s.id === "done" && S.harvest && !S.growing) { btn(foot, "⬇ Download harvest data for GenTriSE (CSV)", () => download(fileStem() + "_trial.csv", toCsv(S.harvest)), "ts-btn");
-      btn(foot, "⬇ Download the site file (CSV)", () => download(fileStem() + "_site.csv", siteCsv()), "ts-btn ghost");
-      const a = document.createElement("a"); a.href = GENTRISE_URL; a.target = "_blank"; a.rel = "noopener"; a.className = "ts-btn t3-link"; a.textContent = "Open GenTriSE to analyse it ↗"; foot.appendChild(a);
+    if (s.id === "done" && !S.harvest) btn(foot, "Fast-forward the season to harvest", fastForward, "ts-btn");
+    if (s.id === "done" && S.harvest && !S.growing) { btn(foot, "Download harvest data for GenTriSE (CSV)", () => download(fileStem() + "_trial.csv", toCsv(S.harvest)), "ts-btn");
+      btn(foot, "Download the site file (CSV)", () => download(fileStem() + "_site.csv", siteCsv()), "ts-btn ghost");
+      const a = document.createElement("a"); a.href = GENTRISE_URL; a.target = "_blank"; a.rel = "noopener"; a.className = "ts-btn t3-link"; a.textContent = "Open GenTriSE (opens a new tab)"; foot.appendChild(a);
       btn(foot, "Finish simulation 1", () => { if (opts.onComplete) opts.onComplete(record()); say("good", "Saved", "Your field, design and harvest carry over to the next simulation."); }, "ts-btn ghost"); }
   }
   function questionForm(foot) {
@@ -554,7 +554,7 @@ function mount(root, opts) {
     const now = performance.now(), t = clock.getElapsedTime();
     if (camTween) { const k = Math.min(1, (now - camTween.t0) / camTween.dur), e = ease(k); camera.position.lerpVectors(camTween.p0, camTween.p1, e); controls.target.lerpVectors(camTween.t0v, camTween.t1, e); if (k >= 1) camTween = null; }
     anims = anims.filter(a => { const k = Math.min(1, (now - a.t0) / a.dur); a.fn(k); if (k >= 1) { if (a.done) a.done(); return false; } return true; });
-    dyn.traverse(o => { if (o.userData.pulse) { const s = 1 + 0.18 * Math.sin(t * 5); o.scale.set(s, s, s); } });
+    dyn.traverse(o => { if (o.userData.pulse) { const s = 1 + 0.06 * Math.sin(t * 3); o.scale.set(s, s, s); } });
     workers.forEach((w, i) => { const L = w.userData.limbs; L.a1.rotation.x = 0.15 * Math.sin(t * 1.3 + i); L.a2.rotation.x = -0.15 * Math.sin(t * 1.3 + i); w.rotation.y += Math.sin(t * 0.4 + i) * 0.0015; });
     W.water.material.color.setHSL(0.56, 0.42, 0.5 + 0.03 * Math.sin(t * 1.7));
     controls.enabled = !camTween; controls.update();
@@ -563,16 +563,16 @@ function mount(root, opts) {
 
   // ------------------------------------------------------------------ start screen
   function start() {
-    overlay.innerHTML = "<div class='ts-modal ts-start'><div class='ts-kicker'>BreedLab 3D simulation</div><h2>From question to harvest</h2>" +
+    overlay.innerHTML = "<div class='ts-modal ts-start'><div class='ts-kicker'>Simulation 1</div><h2>Maize variety trial</h2>" +
       "<p>You are the breeder in charge of a maize variety trial. Choose where it runs: the simulation loads that site's soil and last season's weather, so the harvest behaves like a real trial there. Then state the question, choose the design, lay out the plots with real tools, and fast-forward to harvest.</p>" +
       "<h4>Where is the trial?</h4><div class='t3-loc'><select id='t3-station'>" + STATIONS.map(x => "<option value='" + x.id + "'>" + esc(x.name) + "</option>").join("") + "<option value='custom'>Another place (enter coordinates)</option></select>" +
       "<div class='t3-custom' hidden><input id='t3-lat' inputmode='decimal' placeholder='Latitude, e.g. 9.40'><input id='t3-lon' inputmode='decimal' placeholder='Longitude, e.g. -1.00'><button type='button' class='ts-btn ghost' id='t3-gps'>Use my location</button></div><small id='t3-zone'></small></div>" +
       "<h4>Choose your level</h4><div class='ts-levels'><button class='ts-level sel' data-l='guided'><b>Guided</b><span>Targets glow and every step is spelled out.</span></button>" +
       "<button class='ts-level' data-l='own'><b>On my own</b><span>No highlights. Mistakes are still caught and explained.</span></button></div>" +
-      "<div class='ts-modal-foot'><span id='t3-status'></span><button class='ts-btn' id='ts-start'>▶ Load the site and start</button></div></div>";
+      "<div class='ts-modal-foot'><span id='t3-status'></span><button class='ts-btn' id='ts-start'>Load the site and start</button></div></div>";
     overlay.className = "ts-overlay show";
     const sel = overlay.querySelector("#t3-station"), cust = overlay.querySelector(".t3-custom"), zone = overlay.querySelector("#t3-zone"), status = overlay.querySelector("#t3-status");
-    const showZone = () => { const st0 = STATIONS.find(x => x.id === sel.value); cust.hidden = !!st0; zone.textContent = st0 ? st0.zone + ". Main season from " + st0.start + " to " + st0.end + " (month-day)." : "Enter decimal degrees (north and east are positive)."; };
+    const showZone = () => { const st0 = STATIONS.find(x => x.id === sel.value); cust.hidden = !!st0; zone.textContent = st0 ? st0.zone + ". Main season " + dayMonth(st0.start) + " to " + dayMonth(st0.end) + "." : "Enter decimal degrees (north and east are positive)."; };
     sel.onchange = showZone; showZone();
     overlay.querySelector("#t3-gps").onclick = () => { if (!navigator.geolocation) { status.textContent = "This device cannot share its location."; return; }
       status.textContent = "Finding your location..."; navigator.geolocation.getCurrentPosition(pos => { overlay.querySelector("#t3-lat").value = pos.coords.latitude.toFixed(3); overlay.querySelector("#t3-lon").value = pos.coords.longitude.toFixed(3); status.textContent = ""; },

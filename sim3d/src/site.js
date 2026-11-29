@@ -17,6 +17,8 @@ export const STATIONS = [
   { id: "kamboinse", name: "Kamboinsé (INERA), Burkina Faso", lat: 12.47, lon: -1.55, start: "06-20", end: "10-10", zone: "Sudan savanna" },
 ];
 
+const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+export const dayMonth = md => +md.slice(3) + " " + MONTHS[+md.slice(0, 2) - 1];
 export function seasonFor(lat, lon) {
   if (lat >= 8) return { start: "06-15", end: "10-10", zone: "Savanna, single rainy season" };
   if (lat >= 4) return { start: "04-15", end: "07-31", zone: "Forest or coastal zone, major season" };
@@ -88,8 +90,8 @@ export async function loadSite(site, opts) {
   const dates = seasonDates(site, opts.today), fb = fallbackSite(site.lat), res = { site, dates, climate: null, soil: null, sources: {} };
   const [c, s] = await Promise.allSettled([fetchClimate(site.lat, site.lon, dates.start, dates.end, opts.fetch), fetchSoil(site.lat, site.lon, opts.fetch)]);
   if (c.status === "fulfilled") { res.climate = c.value; res.sources.climate = "NASA POWER, " + dates.start + " to " + dates.end; }
-  else { res.climate = fb.climate; res.sources.climate = "approximate zone values (NASA POWER could not be reached: " + c.reason.message + ")"; res.approxClimate = true; }
+  else { res.climate = fb.climate; res.sources.climate = "approximate values for the zone (NASA POWER could not be reached)"; res.approxClimate = true; }
   if (s.status === "fulfilled") { res.soil = s.value; res.sources.soil = "ISRIC SoilGrids 2.0, 0-30 cm"; }
-  else { res.soil = fb.soil; res.sources.soil = "approximate zone values (SoilGrids could not be reached: " + s.reason.message + ")"; res.approxSoil = true; }
+  else { res.soil = fb.soil; res.sources.soil = "approximate values for the zone (SoilGrids could not be reached)"; res.approxSoil = true; }
   return res;
 }

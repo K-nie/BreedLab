@@ -101,8 +101,8 @@
     var toast = div(scene, "ts-toast"), overlay = div(scene, "ts-overlay"), ctrl = div(scene, "ts-ctrl"), hint = div(scene, "ts-hint");
     var nb = div(root, "ts-nb");
     var fake = opts.demoCursor ? div(scene, "ts-fakecursor") : null;
-    btn(ctrl, "↺ Restart step", function () { S = clone(stageStart); history = []; overlay.className = "ts-overlay"; render(); });
-    var bUndo = btn(ctrl, "↶ Undo", function () { if (history.length) { S = history.pop(); render(); } });
+    btn(ctrl, "Restart step", function () { S = clone(stageStart); history = []; overlay.className = "ts-overlay"; render(); });
+    var bUndo = btn(ctrl, "Undo", function () { if (history.length) { S = history.pop(); render(); } });
 
     function div(p, c) { var d = document.createElement("div"); d.className = c; p.appendChild(d); return d; }
     function btn(p, label, fn, c) { var b = document.createElement("button"); b.type = "button"; b.innerHTML = label; if (c) b.className = c; b.addEventListener("click", fn); p.appendChild(b); return b; }
@@ -387,7 +387,7 @@
 
     function renderNotebook() {
       var s = st(), si = subIdx(), sims = { 1: "Simulation 1: Plan and lay out the trial" };
-      var h = "<div class='ts-nb-head'><div class='ts-nb-badge'>❖</div><div><small>Field notebook</small><b>" + sims[s.sim] + "</b></div></div>";
+      var h = "<div class='ts-nb-head'><div><small>Field notebook</small><b>" + sims[s.sim] + "</b></div></div>";
       h += "<div class='ts-nb-stages'>" + STAGES.map(function (x, k) { return "<span class='" + (k < S.stage ? "done" : k === S.stage ? "now" : "") + "' title='" + esc(x.title) + "'>" + (k + 1) + "</span>"; }).join("") + "</div>";
       h += "<div class='ts-nb-title'>" + (S.stage + 1) + ". " + esc(s.title) + "</div><div class='ts-nb-body'><div class='ts-ctx'>" + esc(s.context) + "</div>";
       s.subs.forEach(function (x, k) { var c = s.id === "done" ? "now" : k < si ? "done" : k === si ? "now" : "";
@@ -646,7 +646,7 @@
         "<p>You are the breeder in charge of a maize variety trial at Nyankpala. The field has been chosen for you. State the question, choose the design and the number of replicates, then prepare, lay out, randomise and label the plots. Use the tools on the bench; the notebook on the right guides you.</p>" +
         "<h4>Choose your level</h4><div class='ts-levels'><button class='ts-level sel' data-l='guided'><b>Guided</b><span>Targets are highlighted and every step is spelled out.</span></button>" +
         "<button class='ts-level' data-l='own'><b>On my own</b><span>No highlights. Mistakes are still caught and explained.</span></button></div>" +
-        "<div class='ts-modal-foot'><button class='ts-btn' id='ts-start'>▶ Start</button></div></div>";
+        "<div class='ts-modal-foot'><button class='ts-btn' id='ts-start'>Start</button></div></div>";
       overlay.className = "ts-overlay show";
       overlay.querySelectorAll(".ts-level").forEach(function (b) { b.onclick = function () { S.level = b.getAttribute("data-l"); overlay.querySelectorAll(".ts-level").forEach(function (x) { x.classList.toggle("sel", x === b); }); }; });
       overlay.querySelector("#ts-start").onclick = function () { S.started = true; overlay.className = "ts-overlay"; stageStart = clone(S); render(); };
