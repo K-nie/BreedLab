@@ -2,10 +2,146 @@ id: L03
 number: 3
 title: Completely randomised and randomised complete block designs
 minutes: 180
-status: coming
+status: ready
 summary: Lay out, randomise and analyse the two most used designs, and see what blocking gains on a real
   field gradient.
 goals:
 - Randomise a CRD and an RCBD.
-- Run and read a one-way and a two-way ANOVA.
+- Run and read a one-way and a two-way analysis of variance.
 - Measure the efficiency gained by blocking.
+sections:
+  - title: Key idea
+    body: |
+      In a **completely randomised design (CRD)** every plot is equally likely to receive any
+      treatment. It suits uniform conditions: a growth chamber, a screenhouse bench, a truly flat and
+      even field. In a **randomised complete block design (RCBD)** the field is first divided into
+      blocks of similar plots, each block holds every treatment once, and treatments are randomised
+      separately within each block. The RCBD is the workhorse of field research because real fields
+      are rarely uniform.
+
+      Both designs are analysed by **analysis of variance (ANOVA)**, which splits the total variation
+      in the data into parts: treatments, blocks (RCBD only) and error. The treatments are judged
+      against the error: if they vary much more than plots treated alike, the treatment effect is
+      real.
+  - title: Theory
+    body: |
+      **CRD.** Model y<sub>ij</sub> = μ + τ<sub>i</sub> + e<sub>ij</sub>. With *t* treatments and *r*
+      replicates the ANOVA has *t* − 1 degrees of freedom for treatments and *t*(*r* − 1) for error.
+
+      **RCBD.** Model y<sub>ij</sub> = μ + β<sub>j</sub> + τ<sub>i</sub> + e<sub>ij</sub>, where
+      β<sub>j</sub> is the effect of block *j*. Degrees of freedom: blocks *r* − 1, treatments
+      *t* − 1, error (*r* − 1)(*t* − 1).
+
+      In both, each mean square is a sum of squares divided by its degrees of freedom, and
+
+      <div class="bl-eq">F = MS<sub>treatments</sub> / MS<sub>error</sub></div>
+
+      is compared with the F distribution. Two more numbers belong in every report:
+
+      <div class="bl-eq">CV = 100 × √MS<sub>error</sub> / grand mean &nbsp;&nbsp;&nbsp; LSD<sub>5%</sub> = t<sub>0.975, df error</sub> × √(2 MS<sub>error</sub> / r)</div>
+
+      **Was blocking worth it?** The relative efficiency of the RCBD compared with a CRD on the same
+      land (Gomez and Gomez 1984) is
+
+      <div class="bl-eq">RE = [(r − 1) MS<sub>blocks</sub> + r(t − 1) MS<sub>error</sub>] / [(rt − 1) MS<sub>error</sub>]</div>
+
+      An RE of 1.5 means a CRD would have needed 1.5 times as many replicates to be as precise. When
+      the error degrees of freedom are fewer than about 20, multiply RE by a small correction factor
+      (below 1) for the degrees of freedom lost to blocks.
+  - title: Worked example
+    body: |
+      Three maize varieties were grown in four blocks across a slope at Nyankpala (grain yield, t/ha):
+
+      | Variety | Block 1 | Block 2 | Block 3 | Block 4 | Mean |
+      | --- | --- | --- | --- | --- | --- |
+      | A | 4.0 | 4.6 | 4.8 | 5.5 | 4.725 |
+      | B | 4.7 | 4.6 | 5.6 | 5.5 | 5.100 |
+      | C | 3.8 | 4.4 | 4.5 | 5.0 | 4.425 |
+
+      The RCBD analysis:
+
+      | Source | df | Sum of squares | Mean square | F | P |
+      | --- | --- | --- | --- | --- | --- |
+      | Blocks | 3 | 2.323 | 0.7744 | 12.50 | 0.005 |
+      | Varieties | 2 | 0.915 | 0.4575 | 7.39 | 0.024 |
+      | Error | 6 | 0.372 | 0.0619 | | |
+
+      Varieties differ significantly (P = 0.024). The grand mean is 4.75 t/ha, so CV = 100 × √0.0619
+      / 4.75 = 5.2%. With *t*<sub>0.975, 6</sub> = 2.447, LSD = 2.447 × √(2 × 0.0619 / 4) = 0.43 t/ha.
+      B (5.10) is significantly better than C (4.43); A sits within one LSD of both.
+
+      Now analyse the same numbers as if they came from a CRD. The block variation falls into the
+      error: error mean square 0.299 on 9 df, F = 1.53, P = 0.27, LSD = 0.88 t/ha. **No variety
+      difference is detected.** The relative efficiency is [3 × 0.7744 + 4 × 2 × 0.0619] /
+      [11 × 0.0619] = 4.1: blocking across the slope did the work of about four times as many
+      replicates.
+  - title: Pitfalls
+    body: |
+      - **One randomisation for all blocks.** Draw a new random order in every block.
+      - **Blocks that do not match the field.** If blocks run down the slope, block differences are
+        small and the slope stays in the error; RE falls towards 1 or below.
+      - **Ignoring blocks in the analysis.** Analysing an RCBD as a CRD throws away the gain, as the
+        worked example shows.
+      - **Testing blocks.** The F for blocks says whether blocking helped; it is not a hypothesis of
+        interest, and a large block F is good news, not a problem.
+      - **Reporting P without the means.** Always give treatment means, the LSD or standard error of a
+        difference, and the CV.
+  - title: In practice
+    body: |
+      Randomise with a computer or a table of random numbers and keep the plan in the field book,
+      with the plot numbers written on the stakes. Plot numbers should run block by block (101 to 106,
+      201 to 206 …) so that data entry follows the field. After harvest, check the CV against what
+      the station usually achieves; an unusually high CV points to a field or data problem.
+  - title: Read more
+    body: |
+      - Gomez KA, Gomez AA. *Statistical Procedures for Agricultural Research*, 2nd edn. Wiley, 1984,
+        sections 2.1 and 2.2.
+      - Suza W, Lamkey K (eds). *Quantitative Methods for Plant Breeding*, chapter on analysis of
+        variance. Iowa State University Digital Press, 2023. [Open textbook](https://iastate.pressbooks.pub/quantitativeplantbreeding/).
+quiz:
+  - q: An RCBD has 8 varieties in 4 blocks. How many degrees of freedom does the error have?
+    choices:
+      - "21"
+      - "24"
+      - "28"
+      - "31"
+    answer: 1
+    why: Error df = (r − 1)(t − 1) = 3 × 7 = 21. A CRD with the same plots would have t(r − 1) = 24.
+  - q: When is a completely randomised design a sensible choice?
+    choices:
+      - When the experimental units are uniform, as in a growth chamber
+      - When the field slopes
+      - When there are many varieties
+      - Whenever you want more error degrees of freedom
+    answer: 1
+    why: A CRD has no blocks to remove known variation, so it suits uniform conditions only.
+  - q: The error mean square is 0.09 with 12 error df, r = 4 and t(0.975, 12) = 2.179. What is the LSD at 5%?
+    choices:
+      - "0.46"
+      - "0.33"
+      - "0.65"
+      - "0.21"
+    answer: 1
+    why: LSD = 2.179 × √(2 × 0.09 / 4) = 2.179 × 0.212 = 0.46.
+  - q: The relative efficiency of an RCBD is 0.85. What does this suggest?
+    choices:
+      - Blocking did not follow the field; a CRD would have been at least as precise
+      - The varieties do not differ
+      - The trial should have had fewer replicates
+      - The CV is too low
+    answer: 1
+    why: RE below 1 means blocks removed less variation than the error degrees of freedom they cost, usually because blocks did not group similar plots.
+  - q: A large F value for blocks means
+    choices:
+      - The blocks captured real field variation, so blocking helped
+      - The trial failed
+      - The varieties differ
+      - Randomisation was wrong
+    answer: 1
+    why: Block differences are the variation blocking was meant to remove. A large block F is a sign the blocks were well placed.
+lab: L03
+exercises:
+  - q: In the worked example, why does the CRD analysis miss the difference between B and C that the RCBD found?
+    a: The block (slope) variation goes into the error in the CRD analysis. The error mean square rises from 0.062 to 0.299, so the LSD doubles from 0.43 to 0.88 t/ha, and the B minus C difference of 0.68 t/ha is no longer larger than the LSD.
+  - q: Write the skeleton ANOVA (sources and df) for 12 sorghum varieties in an RCBD with 3 replicates.
+    a: Blocks 2, Varieties 11, Error 22, Total 35.

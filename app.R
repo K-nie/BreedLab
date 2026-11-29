@@ -74,6 +74,8 @@ server <- function(input, output, session) {
     lesson_page(LESSONS[[id]], learner())
   })
 
+  register_labs(input, output, session, con, learner, tick)
+
   # Quiz marking, one observer per lesson.
   lapply(names(LESSONS), function(id) {
     L <- LESSONS[[id]]
@@ -95,6 +97,7 @@ server <- function(input, output, session) {
       output[[paste0("quizscore_", id)]] <- renderUI(bl_note(if (m$pct >= 60) "good" else "warn",
         htmltools::strong(sprintf("You scored %d of %d (%d%%).", m$score, m$total, m$pct)),
         if (m$pct < 60) " Read the feedback, look again at the lesson, and try once more."
+        else if (id %in% LAB_IDS) " Well done. Now try the lab: the lesson counts as done when the lab also reaches 60%."
         else " Well done. This lesson now counts as done."))
     })
   })

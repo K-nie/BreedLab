@@ -134,6 +134,7 @@ quiz:
       - Doubles
     answer: 1
     why: SED = √(2σ²/r), so doubling r divides SED by √2 ≈ 1.41, which leaves about 71% of the old value.
+lab: L01
 exercises:
   - q: List the treatment, unit, response and blocks for this trial. Three nitrogen rates (0, 45 and 90 kg N/ha) are tested on sorghum at Manga. The field has four strips across a gentle slope; each strip has three plots, and the rates are drawn from a hat within each strip. Grain yield is measured.
     a: Treatment = nitrogen rate (3 levels); unit = plot; response = grain yield; blocks = the four strips across the slope; replicates = 4.

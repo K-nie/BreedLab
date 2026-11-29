@@ -4,7 +4,7 @@
 lesson_tile <- function(L, row = NULL) {
   ready <- identical(L$status, "ready")
   pct <- if (!is.null(row) && !is.na(row$quiz)) row$quiz else 0
-  done <- !is.null(row) && lesson_done(row)
+  done <- !is.null(row) && lesson_done(row, has_lab = L$id %in% LAB_IDS)
   pill <- if (!ready) htmltools::span(class = "bl-pill bl-pill-coming", "Coming soon")
     else if (done) htmltools::span(class = "bl-pill bl-pill-done", "Done")
     else if (!is.null(row) && isTRUE(row$read)) htmltools::span(class = "bl-pill", "Started")
@@ -22,7 +22,7 @@ lesson_tile <- function(L, row = NULL) {
 
 home_page <- function(lessons, summary, code) {
   ready <- Filter(function(L) identical(L$status, "ready"), lessons)
-  n_done <- if (is.null(summary)) 0 else sum(vapply(seq_len(nrow(summary)), function(i) lesson_done(summary[i, ]), logical(1)))
+  n_done <- if (is.null(summary)) 0 else sum(vapply(seq_len(nrow(summary)), function(i) lesson_done(summary[i, ], has_lab = summary$lesson[i] %in% LAB_IDS), logical(1)))
   htmltools::tagList(
     htmltools::div(class = "bl-hero",
       htmltools::h1(COURSE$title),
@@ -60,7 +60,7 @@ lesson_page <- function(L, code) {
     htmltools::tags$ol(lapply(L$exercises, function(e) htmltools::tags$li(class = "mb-3", md(e$q),
       htmltools::tags$details(htmltools::tags$summary("Show answer"), htmltools::div(md(e$a))))))))
   lab_tab <- bslib::nav_panel(htmltools::tagList(shiny::icon("flask"), " Lab"), value = "lab",
-    htmltools::div(class = "pt-3 bl-reading", lab_placeholder(L)))
+    htmltools::div(class = "pt-3", lab_container(L)))
   htmltools::tagList(
     htmltools::div(class = "d-flex justify-content-between align-items-center mb-2 flex-wrap gap-2",
       shiny::actionLink("back_home", htmltools::tagList(shiny::icon("arrow-left"), " All lessons")),

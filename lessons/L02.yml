@@ -2,10 +2,139 @@ id: L02
 number: 2
 title: Planning a trial
 minutes: 150
-status: coming
+status: ready
 summary: Objectives, checks, plot size and shape, and how many replicates you need to detect the difference
   that matters.
 goals:
 - Turn a research question into treatments and a response.
-- Choose plot size and checks for a breeding or agronomy trial.
+- Choose plot size, shape and checks for a breeding or agronomy trial.
 - Use a power calculation to choose the number of replicates.
+sections:
+  - title: Key idea
+    body: |
+      Most failed trials fail before the first seed is sown. The plan decides what the trial can
+      possibly show. A good plan answers six questions, in this order:
+
+      1. **What is the question?** Write it as one sentence: "Does variety X yield more grain than
+         the farmers' variety under low nitrogen at Manga?"
+      2. **What are the treatments?** Include the new entries and the **checks** (controls): the best
+         released variety and, where it matters to farmers, the local variety.
+      3. **What will be measured?** The main response (grain yield) and the few traits that explain it
+         (days to flowering, plant stand, Striga count). Measuring everything wastes time.
+      4. **What difference matters?** Decide, before the trial, the smallest difference that would
+         change a decision, for example 10% or 15% more yield than the check.
+      5. **How noisy is the field?** The coefficient of variation (CV) from earlier trials or a
+         uniformity trial on the same land tells you how much plots differ by chance.
+      6. **How many replicates?** Enough to give a good chance (usually 80%) of detecting the
+         difference in step 4, given the noise in step 5.
+  - title: Theory
+    body: |
+      **Power** is the chance that the trial declares a difference significant when the difference
+      is real. For two treatment means in a randomised complete block design with *t* treatments and
+      *r* replicates, the test statistic follows a non-central *t* distribution with
+      (*t* − 1)(*r* − 1) error degrees of freedom and non-centrality
+
+      <div class="bl-eq">δ = d / √(2σ² / r)</div>
+
+      where *d* is the true difference and σ the error standard deviation. A handy approximation
+      for the replicates needed is
+
+      <div class="bl-eq">r ≥ 2 (t<sub>α/2</sub> + t<sub>β</sub>)² CV² / D²</div>
+
+      with CV the coefficient of variation and D the difference, both as a percentage of the mean,
+      α = 0.05 (two-sided) and power 1 − β = 0.80. The *t* values depend on *r* through the
+      degrees of freedom, so try r = 2, 3, 4 … and stop at the first value that works.
+
+      **Plot size and shape.** Larger plots reduce plot-to-plot variation, but beyond a point extra
+      land buys little, and the land is better spent on more replicates. Where the soil changes in one
+      direction (a slope), make plots long and narrow with the long side **along** the gradient, and
+      make blocks with the long side **across** it. Leave border rows and harvest the inner rows, so
+      neighbouring plots do not shade or feed each other.
+  - title: Worked example
+    body: |
+      A maize breeder at Nyankpala will compare 6 hybrids. Past trials on the station have a CV of
+      about 12%. She wants an 80% chance of detecting a 20% yield difference between two hybrids at
+      the 5% level.
+
+      With the approximation using normal values (1.96 + 0.84 = 2.80): r ≈ 2 × 2.80² × 12² / 20² =
+      2 × 7.84 × 144 / 400 ≈ 5.6. Because the error degrees of freedom are small, the exact *t*-based
+      power is a little lower than this suggests:
+
+      | Replicates | 4 | 5 | 6 | 7 |
+      | --- | --- | --- | --- | --- |
+      | Power | 60% | 71% | 79% | 85% |
+
+      So she needs **7 replicates**. If the land allows only 4, she should either accept that only
+      differences of about 25% will be detected reliably, or reduce the CV (better blocking, more
+      uniform land, careful plant stand) before adding entries.
+  - title: Pitfalls
+    body: |
+      - **Choosing the difference after the trial.** Decide what matters before you see the data.
+      - **Borrowing a CV from a different crop or site.** Sorghum on sandy soil at Manga and maize
+        on the Nyankpala station do not share a CV.
+      - **More entries, same land.** Adding entries without adding land shrinks plots or replicates
+        and quietly lowers power.
+      - **Forgetting the checks.** Without a check you cannot say whether a new variety is better than
+        what farmers already grow.
+      - **No border rows.** Tall or early varieties shade their neighbours; harvesting the outer rows
+        mixes that effect into the yield.
+  - title: In practice
+    body: |
+      Write a one-page trial protocol before planting: the question, the treatments and checks, the
+      design, plot size and number of harvested rows, the number of replicates with the power
+      calculation behind it, the traits and when they are measured, and how the data will be
+      checked and stored. Your supervisor and field technicians should be able to run the trial from
+      this page alone.
+  - title: Read more
+    body: |
+      - Gomez KA, Gomez AA. *Statistical Procedures for Agricultural Research*, 2nd edn. Wiley, 1984,
+        chapters 2 and 12 (plot technique).
+      - Suza W, Lamkey K (eds). *Quantitative Methods for Plant Breeding*. Iowa State University
+        Digital Press, 2023. [Open textbook](https://iastate.pressbooks.pub/quantitativeplantbreeding/).
+quiz:
+  - q: Which of these should be decided before the trial is planted?
+    choices:
+      - The smallest difference that would change a decision
+      - Which variety performed best
+      - Whether to drop the replicate that looks odd
+      - The CV of this trial
+    answer: 1
+    why: The difference that matters drives the number of replicates, so it must be fixed in advance. The others come from the data.
+  - q: Past trials on a station have a CV of 15%. Compared with a station with a CV of 10%, to detect the same percentage difference you need about
+    choices:
+      - 2.25 times as many replicates
+      - 1.5 times as many replicates
+      - The same number of replicates
+      - Fewer replicates
+    answer: 1
+    why: Replicates needed grow with CV squared, and (15/10)² = 2.25.
+  - q: On a field that slopes in one direction, how should plots and blocks be shaped?
+    choices:
+      - Plots long along the slope; blocks long across the slope
+      - Plots long across the slope; blocks long down the slope
+      - Square plots and square blocks always
+      - Shape does not matter if you randomise
+    answer: 1
+    why: Each plot then samples the gradient evenly, and each block stays at one height, so the gradient goes into the block effect.
+  - q: What does 80% power mean?
+    choices:
+      - If the true difference is as large as planned, the trial has an 80% chance of finding it significant
+      - 80% of the varieties will differ significantly
+      - The result is 80% certain to be right
+      - The CV is below 20%
+    answer: 1
+    why: Power is the probability of detecting a real difference of the planned size at the chosen significance level.
+  - q: Why are border rows left unharvested?
+    choices:
+      - To avoid effects of neighbouring plots and the trial edge on the yield
+      - To save labour
+      - To make plots look tidy
+      - Because the border plants are always diseased
+    answer: 1
+    why: Edge plants compete with different neighbours (or none). Harvesting inner rows measures the variety itself.
+lab: L02
+exercises:
+  - q: A cowpea trial at Kpeve has a CV of 18%. You can afford 4 replicates of 8 varieties. Roughly what difference, as a percentage of the mean, can you detect with 80% power?
+    a: "Rearranging r = 2(2.8)² CV² / D² gives D = 2.8 × CV × √(2/r) = 2.8 × 18 × 0.707 ≈ 36%. The exact t-based value is a little larger, about 37%. Differences smaller than this will often be missed."
+  - q: Name two checks you would include in a maize hybrid trial in northern Ghana, and say why each is there.
+    a: The best widely grown released hybrid (the standard a new hybrid must beat) and a popular open-pollinated variety or farmers' local variety (what farmers would otherwise grow). A drought- or Striga-tolerant check helps when those stresses are part of the question.
