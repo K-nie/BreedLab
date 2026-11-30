@@ -149,7 +149,7 @@ export function mount(el, opts = {}) {
   }
   house.doors.cold.onChange = () => setTimeout(() => checkCold(false), 50);
   house.doors.store.onChange = o => { if (o) complete("store", "Tool store opened."); };
-  house.onPick = id => { farmer.doReach();
+  house.onPick = id => {
     if (["boots", "gloves", "hat"].includes(id)) { farmer.wear(id); logBook("Put on " + ({ boots: "rubber boots", gloves: "work gloves", hat: "sun hat" })[id] + ".");
       if (farmer.ppe.boots && farmer.ppe.gloves && farmer.ppe.hat) complete("ppe", "Boots, gloves and sun hat on."); }
     if (id === "book") complete("book", "Field book collected from the office.");
@@ -219,7 +219,7 @@ export function mount(el, opts = {}) {
     { id: "mount", r: 1.5, at: () => tractor.group.localToWorld(tractor.stepLocal.clone()), show: () => S.mode === "walk", label: () => "Climb onto the tractor", act: mount },
     { id: "hitch", r: 1.8, at: () => tractor.group.localToWorld(tractor.hitchLocal.clone()), show: () => S.mode === "walk" && tractor.state.v === 0 &&
       tractor.parked.g.position.distanceTo(tractor.group.localToWorld(tractor.hitchLocal.clone())) < 4.5, label: () => "Hitch the " + tractor.parked.name + " (leave the " + tractor.current.name + " here)",
-      act: () => { tractor.swap(); farmer.doReach(); audio.thud(0.8); logBook("Hitched the " + tractor.current.name + "."); toast("Hitched", "The " + tractor.current.name + " is on the three-point hitch. Climb on and lower it in the field.", "good"); } },
+      act: () => { tractor.swap(); audio.thud(0.8); logBook("Hitched the " + tractor.current.name + "."); toast("Hitched", "The " + tractor.current.name + " is on the three-point hitch. Climb on and lower it in the field.", "good"); } },
   ];
   function mount() { if (S.carry) { toast("Hands full", "Put down the " + S.carry.label + " first (E)."); return; } if (!farmer.ppe.boots || !farmer.ppe.gloves) { mistake("Boots and gloves first", "Station rule: boots and gloves on before you operate machinery. They are on the shelf in the tool store."); return; }
     S.mode = "climb"; S.climbT = 0; farmer.vel = 0; audio.step("concrete"); }
@@ -284,23 +284,49 @@ export function mount(el, opts = {}) {
       const room = house.roomAt(P.x, P.z); if (i.inside && room !== i.inside) continue; if (!i.inside && room && i.id.startsWith("door:")) {}  // doors usable from both sides
       const score = d - facing * 0.6 + (i.low ? 0.9 : 0); if (score < bd) { bd = score; best = i; } }
     return best; }
-  function useNearest() { const i = near.cur; if (!i) return; audio.unlock();
-    if (i.id.startsWith("move:")) { if (i.inside === "store" && house.rooms.store.level < 0.5) { toast("Too dark", "Switch on the store light before you move the stock."); return; } pickUp(i.id.slice(5)); renderNB(); return; }
+  function useNearest() { const i = near.cur; if (!i || farmer.busy() || S.lowering) return; audio.unlock();
+    if (i.id.startsWith("move:")) { if (i.inside === "store" && house.rooms.store.level < 0.5) { toast("Too dark", "Switch on the store light before you move the stock."); return; } const id = i.id.slice(5), obj = house.props.movables[id].obj; if (api.instant) { pickUp(id); renderNB(); return; } farmer.reach({ at: () => centre(obj), follow: 0, onGrip: () => { pickUp(id); renderNB(); } }); return; }
     if (i.id === "putdown") { i.act(); return; }
     if (i.id.startsWith("item:") && house.rooms.store.level < 0.5 && i.inside === "store") { mistake("Too dark to see the labels", "Switch on the store light first. In the dark you can pick the wrong tool or trip over the stock."); return; }
     if (i.id === "switch:store" && !house.rooms.store.on) setTimeout(() => { if (house.rooms.store.on) complete("light", "Store light on."); }, 50);
-    farmer.doReach(); i.act(); renderNB(); }
+    reachThen(i, () => { i.act(); renderNB(); }); }
+  // the hand travels to the real grip point and closes on it before anything happens
+  const centre = o => new THREE.Box3().setFromObject(o).getCenter(new THREE.Vector3());
+  function gripObj(i) { if (!i.id.startsWith("item:")) return null; const k = i.id.slice(5); return k.startsWith("kit-") ? LAY.kitObj(k.slice(4)) : house.items[k] && house.items[k].model; }
+  function gripPoint(i) { if (i.grip) return i.grip(P); const o = gripObj(i); if (o && o.visible !== false) return centre(o);
+    const p = i.pos.clone(); if (/^(pegs|str:|plot:)/.test(i.id)) p.y = floorAt(p.x, p.z) + 0.25; return p; }
+  function reachThen(i, act) { if (!i.pos || api.instant) { act(); return; } const o = gripObj(i), at = gripPoint(i), door = i.id.startsWith("door:");
+    const fixed = at.clone(), live = door ? () => i.grip(P) : () => fixed;
+    farmer.reach({ at: live, follow: door ? 0.35 : 0.12,
+      onGrip: hand => { if (o && hand) { o.userData.par = o.parent; hand.attach(o); } else act(); },
+      onDone: () => { if (o && o.userData.par) { o.userData.par.attach(o); o.userData.par = null; act(); } } }); }
 
   // ---- picking up, carrying and putting down loose items
-  function pickUp(id) { const it = house.props.lift(id); if (!it) return; S.carry = it; it.rel = it.obj.rotation.y - farmer.yaw; farmer.carry = it.push ? "push" : "hold"; farmer.oneShot = null; audio.pickup && audio.pickup(); }
+  function pickUp(id) { const it = house.props.lift(id); if (!it) return; S.carry = it; it.rel = it.obj.rotation.y - farmer.yaw; it.from = it.obj.position.clone(); it.fromT = 0; farmer.carry = it.push ? "push" : "hold"; farmer.oneShot = null; audio.pickup && audio.pickup(); }
   function carryPos() { const it = S.carry, fw = [Math.sin(farmer.yaw), Math.cos(farmer.yaw)], d = it.push ? 0.4 + it.half : 0.14 + it.half * 0.8;
     return [P.x + fw[0] * d, P.z + fw[1] * d]; }
   function keepClear() { return Object.values(house.doors).map(d => ({ x0: FH.x1 - 1.2, x1: FH.x1 + 0.9, z0: d.zA - 0.15, z1: d.zB + 0.15 })); }
   function putDown() { const it = S.carry; if (!it) return; const [x, z] = carryPos(); it.obj.position.x = x; it.obj.position.z = z;
-    const why = house.props.drop(it, floorAt(x, z), keepClear()); if (why) { toast("Can't put it here", why); return; }
-    S.carry = null; farmer.carry = null; audio.thud && audio.thud(0.25); saveGame(); }
-  function carryTick() { const it = S.carry; if (!it) return; const [x, z] = carryPos(); const o = it.obj;
-    o.position.set(x, (it.push ? floorAt(x, z) + it.tiltLift : P.y + it.lift) + it.bottom, z); o.rotation.y = farmer.yaw + it.rel; o.rotation.z = it.tilt; }
+    const res = house.props.drop(it, floorAt(x, z), keepClear()); if (typeof res === "string") { toast("Can't put it here", res); return; }
+    S.lowering = { it, res, t: api.instant ? 1 : 0, y0: it.obj.position.y }; farmer.lowering = true; }
+  const easeS = x => x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x);
+  function carryTick(dt) { const it = S.carry; if (!it) return; const o = it.obj;
+    if (S.lowering) { const L = S.lowering; L.t += dt; const k = easeS(L.t / 0.55); o.position.y = L.y0 + (L.res.y - L.y0) * k; if (!it.push) o.rotation.z = 0;
+      farmer.crouch = L.res.y - P.y < 0.55 ? Math.min(1, (0.75 - (L.res.y - P.y)) / 0.6) * Math.sin(Math.min(1, L.t / 0.65) * Math.PI) : 0;
+      if (L.t > 0.7) { house.props.settle(it, L.res); S.carry = null; S.lowering = null; farmer.carry = null; farmer.lowering = false; audio.thud && audio.thud(0.25); saveGame(); } return; }
+    const [x, z] = carryPos(); const tx = x, ty = (it.push ? floorAt(x, z) + it.tiltLift : P.y + it.lift) + it.bottom, tz = z;
+    if (it.fromT < 1) { it.fromT = Math.min(1, it.fromT + dt / 0.4); const k = easeS(it.fromT); o.position.set(it.from.x + (tx - it.from.x) * k, it.from.y + (ty - it.from.y) * k, it.from.z + (tz - it.from.z) * k); o.rotation.z = it.tilt * k; }
+    else { o.position.set(tx, ty, tz); o.rotation.z = it.tilt; } o.rotation.y = farmer.yaw + it.rel; }
+  // where the hands go on a carried load: its sides, or its handles when it is pushed
+  const gb = new THREE.Box3(), gc = new THREE.Vector3(), gs = new THREE.Vector3();
+  farmer.carryGrips = () => { const it = S.carry; if (!it) return [null, null]; const o = it.obj, rt = new THREE.Vector3(-Math.cos(farmer.yaw), 0, Math.sin(farmer.yaw)), fw = new THREE.Vector3(Math.sin(farmer.yaw), 0, Math.cos(farmer.yaw));
+    if (it.grips) { const a = o.localToWorld(it.grips[0].clone()), b = o.localToWorld(it.grips[1].clone()); return a.dot(rt) < b.dot(rt) ? [a, b] : [b, a]; }
+    gb.setFromObject(o); gb.getCenter(gc); gb.getSize(gs);
+    if (it.push) { const p = new THREE.Vector3(P.x, 0, P.z).clamp(gb.min, gb.max); p.y = gb.max.y - 0.04; return [p.clone().addScaledVector(rt, -0.18), p.clone().addScaledVector(rt, 0.18)]; }
+    const hw = Math.abs(rt.x) * gs.x / 2 + Math.abs(rt.z) * gs.z / 2, y = gc.y + gs.y * 0.1;
+    return [gc.clone().addScaledVector(rt, -hw * 0.98).setY(y).addScaledVector(fw, -0.02), gc.clone().addScaledVector(rt, hw * 0.98).setY(y).addScaledVector(fw, -0.02)]; };
+  // both hands on the steering wheel at ten to two; they turn with it
+  farmer.wheelGrips = () => [tractor.steerWheel.localToWorld(new THREE.Vector3(0.165, -0.095, 0.01)), tractor.steerWheel.localToWorld(new THREE.Vector3(-0.165, -0.095, 0.01))];
 
   // ---- walking with collision
   const solidsFor = () => house.solids;
@@ -320,6 +346,7 @@ export function mount(el, opts = {}) {
     let mx = 0, mz = 0; const fx = -Math.sin(cam.yaw), fz = -Math.cos(cam.yaw);
     if (ix || iz) { S.walkTarget = null; mx = fx * iz + fz * ix; mz = fz * iz - fx * ix; }
     else if (S.walkTarget) { const dx = S.walkTarget.x - P.x, dz = S.walkTarget.z - P.z, d = Math.hypot(dx, dz); if (d < 0.25) S.walkTarget = null; else { mx = dx / d; mz = dz / d; } }
+    if (farmer.busy() || S.lowering) { mx = 0; mz = 0; }   // standing still while the hands work
     const len = Math.hypot(mx, mz);
     // brisk jog by default (as in most third-person games), Shift to sprint; outdoors only, a walk inside the farmhouse
     const indoor = !!house.roomAt(P.x, P.z), target = !len ? 0 : S.carry ? 1.3 : indoor ? 1.6 : keys.shift ? 6.0 : 3.4; farmer.vel += (target - farmer.vel) * Math.min(1, dt * 10);
@@ -426,8 +453,8 @@ export function mount(el, opts = {}) {
       if (S.coverage[0] >= 0.7) complete("plough", "Field C ploughed (" + Math.round(S.coverage[0] * 100) + "%).");
       if (S.coverage[1] >= 0.7) complete("harrow", "Field C harrowed (" + Math.round(S.coverage[1] * 100) + "%). Ready for layout.");
       nbT++; if (nbT % 3 === 0) renderNB(); if (nbT % 20 === 0) saveGame(); }
-    LAY.tick(dt0, P); carryTick(); hintTick(dt0);
-    near.cur = findNear();
+    LAY.tick(dt0, P); carryTick(dt0); hintTick(dt0);
+    near.cur = findNear(); farmer.lookAt = S.mode === "walk" && !S.carry && near.cur && near.cur.pos ? near.cur.pos : null;
     const pr = $(".rs-prompt"); if (near.cur && !$(".rs-over").classList.contains("show")) { pr.innerHTML = `<kbd>E</kbd> ${esc(near.cur.label())}${S.mode === "drive" ? ` &nbsp; <kbd>L</kbd> ${st.liftTarget ? "Lower the " : "Raise the "}${esc(tractor.current.name)} &nbsp; <kbd>F</kbd> Climb down` : ""}`; pr.classList.add("show"); } else pr.classList.remove("show");
     $(".rs-keys").textContent = ctrlHelp();
     const hh = Math.floor(S.clock / 60) % 24, mm = Math.floor(S.clock % 60); $(".rs-clock").textContent = `Mon 1 Jun · ${hh}:${mm < 10 ? "0" : ""}${mm} · 28 °C${S.timeScale > 1 ? " · time ×" + S.timeScale : ""}`;

@@ -119,7 +119,8 @@ export function buildFarmhouse(scene, Q, audio) {
     d.toggle = () => { d.target = d.target ? 0 : 1; d.t = 0; if (audio) { if (d.target) audio.creak(opts.heavy ? 0.7 : 1); else if (!opts.heavy) audio.creak(1.3); }
       if (d.onChange) d.onChange(d.target); };
     interact.push({ id: "door:" + id, at: new THREE.Vector3(FH.x1 + 0.6, F + 1, (zA + zB) / 2), r: 1.6,
-      label: () => (d.target ? "Close the " : "Open the ") + opts.name, act: d.toggle, door: id, inside: opts.inside });
+      label: () => (d.target ? "Close the " : "Open the ") + opts.name, act: d.toggle, door: id, inside: opts.inside,
+      grip: who => (who && who.x < FH.x1 ? inner : hpiv).getWorldPosition(new THREE.Vector3()) });
     return d;
   }
   const doorWood = pbr("rough_wood", 1, 1, { color: 0x9a6a46 }), doorMetal = pbr("rusty_painted_metal", 1, 1, { color: 0x4f8fb0, metal: true });
@@ -149,7 +150,7 @@ export function buildFarmhouse(scene, Q, audio) {
     r.toggle = () => { r.on = !r.on; r.flick = r.on ? 0.9 : 0; rocker.rotation.z = r.on ? 0.25 : -0.25; if (audio) { audio.click(); if (r.on && id !== "cold") audio.tubeStart(); } };
     rocker.rotation.z = -0.25;
     interact.push({ id: "switch:" + id, at: new THREE.Vector3(FH.x1 - 0.7, F + 1.25, sz), r: 1.3, inside: id,
-      label: () => (r.on ? "Switch off the " : "Switch on the ") + r.name + " light", act: r.toggle });
+      label: () => (r.on ? "Switch off the " : "Switch on the ") + r.name + " light", act: r.toggle, grip: () => rocker.getWorldPosition(new THREE.Vector3()).add(new THREE.Vector3(-0.03, 0, 0)) });
     tick.push(dt => { let target = r.on ? 1 : 0;
       if (r.on && r.flick > 0) { r.flick -= dt; target = (Math.sin(r.flick * 47) > 0.2 || r.flick < 0.15) ? 1 : 0.05; }
       r.level += (target - r.level) * Math.min(1, dt * 30);
@@ -212,7 +213,7 @@ export function buildFarmhouse(scene, Q, audio) {
     cr.hist.forEach((v, i) => { const x = 30 + i / 119 * 452, y = 300 - (v - 0) / 35 * 72; i ? c.lineTo(x, y) : c.moveTo(x, y); }); c.stroke();
     disp.needsUpdate = true; }
   drawDisp();
-  interact.push({ id: "thermostat", at: new THREE.Vector3(FH.x1 + 0.7, F + 1.45, thermoZ), r: 1.5, label: () => "Use the cold-room controller", act: () => out.openThermostat && out.openThermostat() });
+  interact.push({ id: "thermostat", at: new THREE.Vector3(FH.x1 + 0.7, F + 1.45, thermoZ), r: 1.5, label: () => "Use the cold-room controller", act: () => out.openThermostat && out.openThermostat(), grip: () => thermo.getWorldPosition(new THREE.Vector3()).add(new THREE.Vector3(0.06, -0.06, 0)) });
   let dispT = 0, histT = 0;
   tick.push((dt, sim) => {
     const amb = 29, doorOpen = doors.cold.open > 0.05;
@@ -303,10 +304,10 @@ export function buildFarmhouse(scene, Q, audio) {
   PR.prop("plastic_crate_03", { pos: [2.2, F + 0.26, -2.45], size: 0.48, move: "crate2", label: "plastic crate" });
   PR.prop("hand_truck", { pos: [3.0, F, -2.5], height: 1.2, rotY: Math.PI, move: "truck", label: "hand truck", push: true });
   // middle of the floor, clear of the walkway: the wheelbarrow and buckets
-  PR.make(B.wheelbarrow, { pos: [0.95, F, -3.4], move: "barrow", label: "wheelbarrow", push: true, tilt: -0.28, tiltLift: 0.17 });
+  PR.make(B.wheelbarrow, { pos: [0.95, F, -3.4], move: "barrow", label: "wheelbarrow", push: true, tilt: -0.28, tiltLift: 0.17, grips: [[-0.74, 0.58, 0.2], [-0.74, 0.58, -0.2]] });
   PR.make(gg => B.bucket(gg, 0x2a6fb0), { pos: [-1.0, F, -3.05], move: "bucket1", label: "bucket" });
   PR.make(gg => B.bucket(gg, 0xd9a520), { pos: [-0.65, F, -3.15], move: "bucket2", label: "bucket" });
-  PR.prop("plastic_crate_01", { pos: [-2.1, F, -3.25], size: 0.5, move: "crate3", label: "harvest crate" });
+  PR.prop("plastic_crate_01", { pos: [1.95, F, -3.05], size: 0.5, move: "crate3", label: "harvest crate" });
   PR.prop("wooden_ladder", { pos: [-3.2, F, -2.6], height: 2.4, rotY: Math.PI / 2, onLoad: m => { m.rotation.z = 0.12; } });
 
   // ---- office -----------------------------------------------------------------------------

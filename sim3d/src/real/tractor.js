@@ -154,7 +154,7 @@ export function buildTractor(scene, Q, audio) {
     dial(80, S.running ? 0.22 + S.rpm * 0.6 : 0, "RPM x100", true); dial(250, S.fuel, "FUEL"); dial(420, S.running ? 0.45 + S.load * 0.15 : 0.1, "TEMP");
     c.fillStyle = "#9f9"; c.font = "bold 18px monospace"; c.fillText(S.hours.toFixed(1) + " h", 205, 120); gauge.needsUpdate = true; }
   drawGauges();
-  const api = { group: T, state: S, keys, imps, get current() { return current; }, parked, parkAt, smoke, dust, wheels, seatLocal: new THREE.Vector3(0, 1.08, -0.2), stepLocal: new THREE.Vector3(-1.05, 0, 0.62), hitchLocal: new THREE.Vector3(0, 0, -1.8),
+  const api = { group: T, steerWheel: steer, state: S, keys, imps, get current() { return current; }, parked, parkAt, smoke, dust, wheels, seatLocal: new THREE.Vector3(0, 1.08, -0.2), stepLocal: new THREE.Vector3(-1.05, 0, 0.62), hitchLocal: new THREE.Vector3(0, 0, -1.8),
     solid: () => ({ cx: S.x, cz: S.z, yaw: S.yaw, hl: 2.3, hw: 1.1 }), onWork: null, onStall: null };
   api.start = () => { if (S.running || S.starting > 0) return; S.starting = 1.3; audio && audio.engine.crank(1300); };
   api.stop = () => { if (!S.running) return; S.running = false; audio && audio.engine.stop(); };

@@ -237,5 +237,5 @@ export function buildLayout(ctx) {
     if (o.pegsDone) { S.task_pegs = true; buildCornerPegs(1e6); buildSidePegs(); }
     (o.strings || []).forEach(na => { S.strings.push(na); const z = grid().alleys[na - 1]; line(new THREE.Vector3(X0 - 1.2, Y(X0 - 1.2, z) + 0.2, z), new THREE.Vector3(X0 + WIDTH + 1.2, Y(X0 + WIDTH + 1.2, z) + 0.2, z), twine, 0.004); });
     const g = grid(); Object.keys(o.labels || {}).forEach(i => { S.labels[i] = o.labels[i]; stake(g.plots[+i], o.labels[i]); }); }
-  return { S, save, restore, interact, tick, card, foot, bind, grid, chooseDesign, pickKit, autoLabel, hint, X0, ZF, WIDTH };
+  return { S, save, restore, interact, tick, card, foot, bind, grid, chooseDesign, pickKit, autoLabel, hint, kitObj: id => kit[id] && kit[id].g, X0, ZF, WIDTH };
 }

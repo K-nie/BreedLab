@@ -24,7 +24,7 @@ export function makeProps({ g, solids, interact, IN, F, roomAt }) {
     const b = footprint(grp, 0); grp.position.set(o.pos[0], o.pos[1] - b.y0, o.pos[2]); return register(grp, o); }
 
   function movable(id, label, obj, solid, o) { const b = footprint(obj, 0);
-    const it = movables[id] = { id, label, obj, solid, push: !!o.push, tilt: o.tilt || 0, tiltLift: o.tiltLift || 0, lift: o.lift ?? Math.max(0.5, 1.12 - (b.top - b.y0) / 2), bottom: obj.position.y - b.y0,
+    const it = movables[id] = { id, label, obj, solid, push: !!o.push, grips: o.grips ? o.grips.map(p => new THREE.Vector3(...p)) : null, tilt: o.tilt || 0, tiltLift: o.tiltLift || 0, lift: o.lift ?? Math.max(0.5, 1.12 - (b.top - b.y0) / 2), bottom: obj.position.y - b.y0,
       half: Math.max(b.x1 - b.x0, b.z1 - b.z0) / 2, home: [obj.position.x, obj.position.y, obj.position.z, obj.rotation.y], carried: false };
     interact.push({ id: "move:" + id, get at() { return new THREE.Vector3(obj.position.x, Math.min(obj.position.y + 0.3, F + 1.6), obj.position.z); },
       r: 1.2 + Math.min(0.5, it.half), get inside() { return roomAt(obj.position.x, obj.position.z) || undefined; },
@@ -41,7 +41,9 @@ export function makeProps({ g, solids, interact, IN, F, roomAt }) {
     for (const k of keepClear) if (fp.x0 < k.x1 && fp.x1 > k.x0 && fp.z0 < k.z1 && fp.z1 > k.z0) return "Keep the doorway clear so the door can swing and people can pass.";
     const surf = hits.length === 1 && hits[0].surface && cx > hits[0].x0 && cx < hits[0].x1 && cz > hits[0].z0 && cz < hits[0].z1 ? hits[0] : null;
     if (hits.length && !surf) return "There is no room there. Turn to face a clear patch of floor or a table, then put it down.";
-    it.obj.rotation.z = 0; it.obj.position.y = (surf ? surf.top : floorY) + it.bottom; it.carried = false; it.solid = surf ? null : addSolid(it.obj, {}); return null; }
+    return { y: (surf ? surf.top : floorY) + it.bottom, surf }; }
+  // finish putting an item down once the researcher has lowered it into place
+  function settle(it, res) { it.obj.rotation.z = 0; it.obj.position.y = res.y; it.carried = false; it.solid = res.surf ? null : addSolid(it.obj, {}); }
   const dump = () => Object.fromEntries(Object.values(movables).filter(it => Math.hypot(it.obj.position.x - it.home[0], it.obj.position.z - it.home[2], it.obj.position.y - it.home[1]) > 0.02)
     .map(it => [it.id, [it.obj.position.x, it.obj.position.y, it.obj.position.z, it.obj.rotation.y].map(v => +v.toFixed(3))]));
   const load = o => Object.entries(o || {}).forEach(([id, v]) => { if (movables[id]) setAt(movables[id], v); else pending[id] = v; });
@@ -133,5 +135,5 @@ export function makeProps({ g, solids, interact, IN, F, roomAt }) {
       for (let i = 0; i < 6; i++) { const p = new THREE.Mesh(new THREE.CylinderGeometry(0.01, 0.01, 0.12, 6), M(0x333333, 0.5, 0.8)); p.rotation.x = Math.PI / 2; p.position.set(-0.5 + i * 0.2, 1.33, 0.06); grp.add(p); } },
   };
 
-  return { prop, make, B, movables, lift, drop, dump, load, footprint, addSolid };
+  return { prop, make, B, movables, lift, drop, settle, dump, load, footprint, addSolid };
 }
