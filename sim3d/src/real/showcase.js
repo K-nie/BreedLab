@@ -72,7 +72,7 @@ export function mount(el, opts = {}) {
    [48, 38, 9, "island_tree_03"], [-26, 26, 9, "tree_small_02"], [86, -18, 10, "tree_small_02"], [-40, -30, 12, "island_tree_01"]].forEach(([x, z, h, id]) =>
     { place(scene, id, { pos: [x, terrainH(x, z) - 0.05, z], height: h, rotY: R(0, 6) }); house.solids.push({ x0: x - 0.3, x1: x + 0.3, z0: z - 0.3, z1: z + 0.3 }); });
   for (let i = 0; i < 34; i++) { const a = R(0, 6.28), r = R(16, 60), x = 18 + Math.cos(a) * r * 1.2, z = Math.sin(a) * r;
-    if (x > FIELD.x0 - 3 && x < FIELD.x1 + 3 && z > FIELD.z0 - 3 && z < FIELD.z1 + 3) continue; if (x > -8 && x < 14 && Math.abs(z) < 13) continue;
+    if (x > FIELD.x0 - 3 && x < FIELD.x1 + 3 && z > FIELD.z0 - 3 && z < FIELD.z1 + 3) continue; if (x > -8 && x < 14 && Math.abs(z) < 13) continue; if (x > 11 && x < 36 && z > 19 && z < 33) continue;
     place(scene, ["shrub_01", "shrub_02", "shrub_03", "shrub_04"][i % 4], { pos: [x, terrainH(x, z), z], height: R(0.7, 1.9), rotY: R(0, 6) }); }
   [[-7, 9], [11, -10], [56, 6], [12, 15], [57, -22]].forEach(([x, z], i) => place(scene, i % 2 ? "boulder_01" : "tree_stump_01", { pos: [x, terrainH(x, z) - 0.05, z], size: i % 2 ? 1.1 : 0.7, rotY: R(0, 6), onLoad: m => house.props.addSolid(m) }));
   // field boundary pegs, weathered paint
@@ -167,7 +167,7 @@ export function mount(el, opts = {}) {
     return { v: 1, at: Date.now(), task: S.task, log: S.log, notes: S.notes, mistakes: S.mistakes, clock: S.clock, P: pp, ppe: Object.keys(farmer.ppe),
       items: Object.keys(house.items).filter(k => house.items[k].taken), doors: Object.fromEntries(Object.entries(house.doors).map(([k, d]) => [k, d.target])),
       lights: Object.fromEntries(Object.entries(house.rooms).map(([k, r]) => [k, !!r.on])), cold: { power: c.power, setT: c.setT, setRH: c.setRH, T: c.T, RH: c.RH },
-      tractor: { x: st.x, z: st.z, yaw: st.yaw, hours: st.hours, fuel: st.fuel, impl: tractor.current.name }, mask: G.dump(), lay: LAY.save(), moved: house.props.dump() }; }
+      tractor: { x: st.x, z: st.z, yaw: st.yaw, hours: st.hours, fuel: st.fuel, impl: tractor.current ? tractor.current.id : null, yard: tractor.parked.map(I => [I.id, +I.g.position.x.toFixed(2), +I.g.position.z.toFixed(2), +I.g.rotation.y.toFixed(3)]) }, mask: G.dump(), lay: LAY.save(), moved: house.props.dump() }; }
   function saveGame() { if (!S.started || opts.capture) return; try { localStorage.setItem(SAVE_KEY, JSON.stringify(snapshot())); S.savedAt = Date.now(); } catch (e) {} }
   function applySave(o) {
     Object.assign(S, { task: o.task || {}, log: o.log || [], notes: o.notes || [], mistakes: o.mistakes || 0, clock: o.clock || S.clock });
@@ -176,7 +176,9 @@ export function mount(el, opts = {}) {
     Object.entries(o.doors || {}).forEach(([k, v]) => { const d = house.doors[k]; if (d) { d.target = v; d.open = v; } });
     Object.entries(o.lights || {}).forEach(([k, v]) => { const r = house.rooms[k]; if (r) r.on = v; });
     Object.assign(house.cold, o.cold || {});
-    if (o.tractor) { const st = tractor.state; Object.assign(st, { x: o.tractor.x, z: o.tractor.z, yaw: o.tractor.yaw, hours: o.tractor.hours, fuel: o.tractor.fuel }); if (o.tractor.impl !== tractor.current.name) tractor.swap(); }
+    if (o.tractor) { const st = tractor.state; Object.assign(st, { x: o.tractor.x, z: o.tractor.z, yaw: o.tractor.yaw, hours: o.tractor.hours, fuel: o.tractor.fuel }); const cur = o.tractor.impl && tractor.byName(o.tractor.impl);
+      if (o.tractor.yard) { if (tractor.current) tractor.unhitch(); o.tractor.yard.forEach(([id, x, z, yaw]) => { const I = tractor.byName(id); if (I) { I.g.position.set(x, terrainH(x, z), z); I.g.rotation.set(0, yaw, 0); } }); if (cur) tractor.hitch(cur); }
+      else if (cur && cur !== tractor.current) tractor.hitch(cur); }
     if (o.mask) G.load(o.mask); LAY.restore(o.lay); house.props.load(o.moved);
     if (o.P) api.teleport(o.P.x, o.P.z, o.P.yaw);
     S.coverage = [G.coverage(0), G.coverage(1)]; renderNB(); }
@@ -215,11 +217,17 @@ export function mount(el, opts = {}) {
   $(".rs-menubtn").onclick = () => openMenu();
 
   // ---- tractor interactions
+  const hitchPt = () => tractor.group.localToWorld(tractor.hitchLocal.clone());
+  // the parked implement closest behind the tractor, if it is close enough to back onto
+  function nearImpl() { const h = hitchPt(); let best = null, bd = 4.5; for (const I of tractor.parked) { const d = I.g.position.distanceTo(h); if (d < bd) { bd = d; best = I; } } return best; }
   const tInteract = [
     { id: "mount", r: 1.5, at: () => tractor.group.localToWorld(tractor.stepLocal.clone()), show: () => S.mode === "walk", label: () => "Climb onto the tractor", act: mount },
-    { id: "hitch", r: 1.8, at: () => tractor.group.localToWorld(tractor.hitchLocal.clone()), show: () => S.mode === "walk" && tractor.state.v === 0 &&
-      tractor.parked.g.position.distanceTo(tractor.group.localToWorld(tractor.hitchLocal.clone())) < 4.5, label: () => "Hitch the " + tractor.parked.name + " (leave the " + tractor.current.name + " here)",
-      act: () => { tractor.swap(); audio.thud(0.8); logBook("Hitched the " + tractor.current.name + "."); toast("Hitched", "The " + tractor.current.name + " is on the three-point hitch. Climb on and lower it in the field.", "good"); } },
+    { id: "hitch", r: 2.6, at: hitchPt, show: () => S.mode === "walk" && Math.abs(tractor.state.v) < 0.05 && !!nearImpl(), grip: () => tractor.group.localToWorld(V3(0, 0.6, -1.22)),
+      label: () => "Hitch the " + nearImpl().name + (tractor.current ? " (the " + tractor.current.name + " goes back to its place)" : ""),
+      act: () => { const I = nearImpl(); if (!I) return; tractor.hitch(I); audio.thud(0.8); logBook("Hitched the " + I.name + "."); toast("Hitched", "The " + I.name + " is on the three-point hitch. Climb on, then press L to lower it" + (I.ch === null ? (I.spray ? ": the booms swing out and it sprays while lowered." : ": the blade spins while lowered.") : " in the field."), "good"); saveGame(); } },
+    { id: "unhitch", r: 2.6, at: hitchPt, show: () => S.mode === "walk" && Math.abs(tractor.state.v) < 0.05 && tractor.current && !nearImpl(), grip: () => tractor.group.localToWorld(V3(0, 0.6, -1.22)),
+      label: () => "Unhitch the " + tractor.current.name + " and leave it here",
+      act: () => { const n = tractor.current.name; tractor.unhitch(); audio.thud(0.6); logBook("Unhitched the " + n + "."); saveGame(); } },
   ];
   function mount() { if (S.carry) { toast("Hands full", "Put down the " + S.carry.label + " first (E)."); return; } if (!farmer.ppe.boots || !farmer.ppe.gloves) { mistake("Boots and gloves first", "Station rule: boots and gloves on before you operate machinery. They are on the shelf in the tool store."); return; }
     S.mode = "climb"; S.climbT = 0; farmer.vel = 0; audio.step("concrete"); }
@@ -235,7 +243,7 @@ export function mount(el, opts = {}) {
       mistake("Plough first", "The disc harrow breaks up clods left by the plough. On hard unploughed ground it just skates over the surface."); } };
 
   // ---- autopilot passes along x (east-west) with headland turns
-  function startAuto() { const ch = tractor.current.ch, w = tractor.current.width * 0.92; const lines = [];
+  function startAuto() { if (!tractor.current || tractor.current.ch === null) { toast("No tillage implement", "Hitch the plough, disc harrow, rotavator or ridger first."); return; } const ch = tractor.current.ch, w = tractor.current.width * 0.92; const lines = [];
     for (let z = FIELD.z0 + w / 2 + 0.4; z < FIELD.z1 - w / 2; z += w) lines.push(z);
     const path = []; lines.forEach((z, i) => { const a = i % 2 ? FIELD.x1 + 1.8 : FIELD.x0 - 0.5, b = i % 2 ? FIELD.x0 - 0.5 : FIELD.x1 + 1.8; path.push({ x: a, z, lower: false }, { x: a + (b > a ? 2.4 : -2.4), z, lower: true }, { x: b, z, lower: false }); });
     // start from the pass nearest the tractor's z
@@ -257,7 +265,7 @@ export function mount(el, opts = {}) {
     if (S.mode === "drive") { const m = { w: "up", arrowup: "up", s: "down", arrowdown: "down", a: "left", arrowleft: "left", d: "right", arrowright: "right" }[k]; if (m && !S.autopilot) tractor.keys[m] = down ? 1 : 0; }
     if (!down) return;
     if (k === "e") useNearest(); if (k === "b") openBook();
-    if (S.mode === "drive") { if (k === "f") dismount(); if (k === "l") { tractor.toggleLift(); if (tractor.state.liftTarget === 0) logBook("Lowered the " + tractor.current.name + "."); } }
+    if (S.mode === "drive") { if (k === "f") dismount(); if (k === "l") { tractor.toggleLift(); if (tractor.state.liftTarget === 0 && tractor.current) logBook("Lowered the " + tractor.current.name + "."); } }
     if (["w", "a", "s", "d", " ", "arrowup", "arrowdown", "arrowleft", "arrowright"].includes(k)) e.preventDefault(); };
   window.addEventListener("keydown", e => onKey(e, true)); window.addEventListener("keyup", e => onKey(e, false));
   let drag = null; const cv = renderer.domElement; cv.tabIndex = 0;
@@ -329,7 +337,7 @@ export function mount(el, opts = {}) {
   farmer.wheelGrips = () => [tractor.steerWheel.localToWorld(new THREE.Vector3(0.165, -0.095, 0.01)), tractor.steerWheel.localToWorld(new THREE.Vector3(-0.165, -0.095, 0.01))];
 
   // ---- walking with collision
-  const solidsFor = () => house.solids;
+  const solidsFor = () => house.solids.concat(tractor.implSolids());
   function collide(nx, nz) { const r = 0.28;
     for (const b of solidsFor()) { if (nx > b.x0 - r && nx < b.x1 + r && nz > b.z0 - r && nz < b.z1 + r) {
       const dl = nx - (b.x0 - r), dr = b.x1 + r - nx, dt = nz - (b.z0 - r), db = b.z1 + r - nz, m = Math.min(dl, dr, dt, db);
@@ -412,13 +420,16 @@ export function mount(el, opts = {}) {
       return { where: "Settings are right. Now close the white cold-room door: stand by it and press E.", at: [doorAt("cold")] }; }
     if (id === "start") { if (!farmer.ppe.boots || !farmer.ppe.gloves) return hintFor("ppe");
       return S.mode === "walk" ? { where: "The tractor is parked beside the farmhouse. Walk to its left-hand step and press E to climb on, then press E again to start the engine.", at: [step()] } : { where: "Press E to turn the key and start the engine.", at: [] }; }
-    if (id === "plough") return driveHint("plough", Math.round(S.coverage[0] * 100));
-    if (id === "harrow") { if (tractor.current.name !== "disc harrow") { const hp = tractor.parked.g.position;
-        if (S.mode === "walk") { const near = tractor.parked.g.position.distanceTo(tractor.group.localToWorld(tractor.hitchLocal.clone())) < 4.5;
-          return near ? { where: "Press E at the back of the tractor to swap the plough for the disc harrow.", at: [{ pos: tractor.group.localToWorld(tractor.hitchLocal.clone()).add(V3(0, 1.4, 0)) }] }
-            : { where: "Climb back on the tractor (E at the step) and drive to the disc harrow parked by the field's south-west corner.", at: [step(), { pos: hp.clone().add(V3(0, 1.6, 0)) }] }; }
-        return { where: "Drive to the disc harrow (marker) by the field's south-west corner. Stop with the back of the tractor close to it, press F to climb down, then press E at the hitch.", at: [{ pos: hp.clone().add(V3(0, 1.6, 0)) }] }; }
-      return driveHint("disc harrow", Math.round(S.coverage[1] * 100)); }
+    if (id === "plough") { if (!tractor.current || tractor.current.id !== "plough") { const Pl = tractor.imps.plough, pp = Pl.g.position;
+        return S.mode === "walk" && nearImpl() === Pl ? { where: "Press E at the back of the tractor to hitch the disc plough.", at: [{ pos: hitchPt().add(V3(0, 1.4, 0)) }] }
+          : { where: "Ploughing needs the disc plough. Back the tractor up to it (marker), climb down with F and press E at the hitch.", at: [{ pos: pp.clone().add(V3(0, 1.6, 0)), obj: Pl.g }] }; }
+      return driveHint("plough", Math.round(S.coverage[0] * 100)); }
+    if (id === "harrow") { const cur = tractor.current; if (!cur || (cur.id !== "harrow" && cur.id !== "rotavator")) { const H = tractor.imps.harrow, hp = H.g.position;
+        if (S.mode === "walk") { const ni = nearImpl();
+          return ni === H ? { where: "Press E at the back of the tractor to hitch the disc harrow" + (cur ? " (the " + cur.name + " goes back to its place in the yard)." : "."), at: [{ pos: hitchPt().add(V3(0, 1.4, 0)) }] }
+            : { where: "Climb back on the tractor (E at the step) and drive to the implement yard across the track south of Field C. The disc harrow is the blue one at the west end (marker).", at: [step(), { pos: hp.clone().add(V3(0, 1.6, 0)), obj: H.g }] }; }
+        return { where: "Drive to the disc harrow in the implement yard (marker). Stop with the back of the tractor close to it, press F to climb down, then press E at the hitch.", at: [{ pos: hp.clone().add(V3(0, 1.6, 0)), obj: H.g }] }; }
+      return driveHint(cur.name, Math.round(S.coverage[1] * 100)); }
     const h = LAY.hint(id); if (h && id === "kit" && !it.tape.taken) h.at.unshift({ pos: house.interact.find(i => i.id === "item:tape").at.clone().add(V3(0, 0.35, 0)), obj: it.tape.model });
     if (h && h.store) return storeFirst(h); return h; }
   // pulsing yellow pointer above each target, drawn on top so it shows through shelves and walls
@@ -455,7 +466,7 @@ export function mount(el, opts = {}) {
       nbT++; if (nbT % 3 === 0) renderNB(); if (nbT % 20 === 0) saveGame(); }
     LAY.tick(dt0, P); carryTick(dt0); hintTick(dt0);
     near.cur = findNear(); farmer.lookAt = S.mode === "walk" && !S.carry && near.cur && near.cur.pos ? near.cur.pos : null;
-    const pr = $(".rs-prompt"); if (near.cur && !$(".rs-over").classList.contains("show")) { pr.innerHTML = `<kbd>E</kbd> ${esc(near.cur.label())}${S.mode === "drive" ? ` &nbsp; <kbd>L</kbd> ${st.liftTarget ? "Lower the " : "Raise the "}${esc(tractor.current.name)} &nbsp; <kbd>F</kbd> Climb down` : ""}`; pr.classList.add("show"); } else pr.classList.remove("show");
+    const pr = $(".rs-prompt"); if (near.cur && !$(".rs-over").classList.contains("show")) { pr.innerHTML = `<kbd>E</kbd> ${esc(near.cur.label())}${S.mode === "drive" ? ` &nbsp; <kbd>L</kbd> ${tractor.current ? (st.liftTarget ? "Lower the " : "Raise the ") + esc(tractor.current.name) : "Lift arms"} &nbsp; <kbd>F</kbd> Climb down` : ""}`; pr.classList.add("show"); } else pr.classList.remove("show");
     $(".rs-keys").textContent = ctrlHelp();
     const hh = Math.floor(S.clock / 60) % 24, mm = Math.floor(S.clock % 60); $(".rs-clock").textContent = `Mon 1 Jun · ${hh}:${mm < 10 ? "0" : ""}${mm} · 28 °C${S.timeScale > 1 ? " · time ×" + S.timeScale : ""}`;
     updateCamera(dt0);

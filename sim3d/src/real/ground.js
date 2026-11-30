@@ -77,7 +77,8 @@ export function buildGround(scene, Q) {
     // furrow height: ridges across z (plough runs along x), clods from noise; harrow flattens
     float fh(vec2 w, vec4 m){ float pl = m.r, hr = m.g; float u = w.y / 0.36 + vn(w*0.4)*0.8;
       float ridge = pow(abs(sin(3.14159*u)), 0.7) ; float clod = vn(w*7.0)*0.6 + vn(w*19.0)*0.4;
-      return pl * (0.075*ridge + 0.035*clod) * (1.0 - 0.8*hr) + hr*0.012*vn(w*25.0); }`;
+      float rd = m.b; float rv = 0.5 + 0.5*cos(6.28318*(w.y/0.75 + 0.15*vn(w*0.3)));
+      return pl * (0.075*ridge + 0.035*clod) * (1.0 - 0.8*max(hr, rd)) + hr*0.012*vn(w*25.0) + rd*(0.17*pow(rv, 1.4) - 0.06 + 0.015*vn(w*14.0)); }`;
   const fmat = base;
   blendShader(fmat, { key: "field1", uniforms: fu,
     vHead: "varying vec3 vW; uniform sampler2D tMask; uniform vec4 uField;\n" + furrow,
@@ -85,7 +86,7 @@ export function buildGround(scene, Q) {
       { vec3 wp = (modelMatrix*vec4(transformed,1.0)).xyz; vec4 m = texture2D(tMask, fuv(wp.xz)); transformed.y += fh(wp.xz, m); }`,
     fHead: "varying vec3 vW; uniform sampler2D tMask, tSoil, tSoilN, tSoilR, tFine, tFineN; uniform vec4 uField;\n" + furrow,
     fMap: `#include <map_fragment>
-      vec4 mk = texture2D(tMask, fuv(vW.xz)); float pl = smoothstep(0.05, 0.6, mk.r), hr = smoothstep(0.05, 0.6, mk.g);
+      vec4 mk = texture2D(tMask, fuv(vW.xz)); float pl = max(smoothstep(0.05, 0.6, mk.r), smoothstep(0.05, 0.6, mk.b)), hr = max(smoothstep(0.05, 0.6, mk.g), smoothstep(0.05, 0.6, mk.b) * 0.8);
       vec3 soilC = texture2D(tSoil, vMapUv*1.3).rgb * vec3(0.78,0.6,0.48); vec3 fineC = texture2D(tFine, vMapUv*2.0).rgb*vec3(0.7,0.55,0.44);
       float wet = (0.18 + smoothstep(0.3, 1.0, vn(vW.xz*0.8)) * 0.22) * pl;  // freshly turned soil is darker and moister
       diffuseColor.rgb = mix(diffuseColor.rgb*vec3(0.62,0.85,0.4), mix(soilC*(1.0-wet), fineC*(1.0-wet*0.6), hr), pl);
@@ -127,8 +128,13 @@ export function buildGround(scene, Q) {
   out.fill = (ch, frac = 1) => { for (let j = 0; j < MASK * frac; j++) for (let i = 0; i < MASK; i++) data[(j * MASK + i) * 4 + ch] = 255; dirty = true; };
   // save and restore the tillage mask (plough and harrow quantised to 16 levels each, one byte per cell)
   out.dump = () => { const b = new Uint8Array(MASK * MASK); for (let k = 0; k < MASK * MASK; k++) b[k] = (data[k * 4] >> 4) << 4 | data[k * 4 + 1] >> 4;
-    let s = ""; for (let k = 0; k < b.length; k += 8192) s += String.fromCharCode.apply(null, b.subarray(k, k + 8192)); return btoa(s); };
-  out.load = str => { try { const s = atob(str); if (s.length !== MASK * MASK) return; for (let k = 0; k < s.length; k++) { const v = s.charCodeAt(k); data[k * 4] = (v >> 4) * 17; data[k * 4 + 1] = (v & 15) * 17; } dirty = true; } catch (e) {} };
+    let s = ""; for (let k = 0; k < b.length; k += 8192) s += String.fromCharCode.apply(null, b.subarray(k, k + 8192));
+    // ridges: one bit per cell, appended after a bar
+    const r = new Uint8Array(MASK * MASK / 8); let any = false; for (let k = 0; k < MASK * MASK; k++) if (data[k * 4 + 2] > 127) { r[k >> 3] |= 1 << (k & 7); any = true; }
+    let t = ""; if (any) for (let k = 0; k < r.length; k += 8192) t += String.fromCharCode.apply(null, r.subarray(k, k + 8192));
+    return btoa(s) + (any ? "|" + btoa(t) : ""); };
+  out.load = str => { try { const [a, rb] = str.split("|"); str = a; if (rb) { const t = atob(rb); for (let k = 0; k < MASK * MASK; k++) data[k * 4 + 2] = (t.charCodeAt(k >> 3) >> (k & 7)) & 1 ? 255 : 0; }
+      const s = atob(str); if (s.length !== MASK * MASK) return; for (let k = 0; k < s.length; k++) { const v = s.charCodeAt(k); data[k * 4] = (v >> 4) * 17; data[k * 4 + 1] = (v & 15) * 17; } dirty = true; } catch (e) {} };
   out.tick.push(() => { if (dirty) { maskTex.needsUpdate = true; dirty = false; } });
 
   // ---- maize stubble from last season on unploughed ground

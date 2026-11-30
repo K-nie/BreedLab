@@ -1,4 +1,4 @@
-/* A utility tractor with three-point hitch, disc plough and disc harrow, exhaust smoke, dust,
+/* A utility tractor with three-point hitch and PTO, a yard of implements (implements.js), exhaust smoke, dust,
  * gauges and simple vehicle physics. Original model built in code.
  * Copyright (c) 2026 Benjamin Narh-Madey. All rights reserved. */
 import * as THREE from "three";
@@ -6,6 +6,7 @@ import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeom
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { pbr, canvasTex } from "./assets.js";
 import { terrainH } from "./ground.js";
+import { buildImplements, runImplement, Bits } from "./implements.js";
 
 function tyreGeo(R, W, lugs, lugH, chevron) {
   const r0 = R - lugH, prof = [];
@@ -115,34 +116,24 @@ export function buildTractor(scene, Q, audio) {
   const lowL = [-1, 1].map(s => { const piv = new THREE.Group(); piv.position.set(s * 0.32, 0, 0); hitch.add(piv); const b = add(new THREE.BoxGeometry(0.05, 0.06, 0.8), iron, 0, 0, -0.4, piv); return piv; });
   const topL = new THREE.Group(); topL.position.set(0, 0.42, 0); hitch.add(topL); add(new THREE.CylinderGeometry(0.03, 0.03, 0.75, 10), iron, 0, 0, -0.37, topL).rotation.x = Math.PI / 2;
   const tpos = new THREE.Vector3();
+  // PTO stub under the drawbar
+  const ptoStub = add(new THREE.CylinderGeometry(0.03, 0.03, 0.12, 6), iron, 0, 0.5, -0.56); ptoStub.rotation.x = Math.PI / 2;
+  add(new THREE.CylinderGeometry(0.11, 0.11, 0.02, 16, 1, true, 0, Math.PI), new THREE.MeshStandardMaterial({ color: 0xe0b22a, roughness: 0.5, side: THREE.DoubleSide }), 0, 0.53, -0.53).rotation.set(Math.PI / 2, 0, 0);
 
-  // ---- implements --------------------------------------------------------------------------
-  const discM = new THREE.MeshStandardMaterial({ color: 0x9a9690, roughness: 0.3, metalness: 0.95 });
-  const implPaint = new THREE.MeshStandardMaterial({ color: 0x2d5ea8, roughness: 0.5, metalness: 0.4, normalMap: paintBase.normalMap });
-  const dish = r => { const pts = []; for (let i = 0; i <= 10; i++) { const t = i / 10; pts.push(new THREE.Vector2(t * r, t * t * r * 0.22)); } const g = new THREE.LatheGeometry(pts, 32); g.rotateX(Math.PI / 2); return g; };
-  function plough() { const P = new THREE.Group(); P.name = "plough";
-    const beam = add(new THREE.BoxGeometry(0.12, 0.12, 1.6), implPaint, 0.45, 0.62, -0.8, P); beam.rotation.y = -0.45;
-    add(new THREE.BoxGeometry(0.9, 0.1, 0.1), implPaint, 0, 0.72, 0, P); add(new THREE.BoxGeometry(0.08, 0.5, 0.08), implPaint, 0, 0.95, 0, P);
-    const discs = []; for (let k = 0; k < 3; k++) { const st = add(new THREE.BoxGeometry(0.07, 0.42, 0.07), implPaint, 0.15 + k * 0.32, 0.38, -0.4 - k * 0.45, P);
-      const d = new THREE.Group(); d.position.set(0.1 + k * 0.32, 0.25, -0.45 - k * 0.45); d.rotation.set(-0.3, 0.75, 0); P.add(d); const m = add(dish(0.33), discM, 0, 0, 0, d); discs.push(m); }
-    const gw = new THREE.Group(); gw.position.set(0.95, 0.28, -1.55); P.add(gw); const gwt = add(tyreGeo(0.28, 0.12, 10, 0.02, 0.4), rubber, 0, 0, 0, gw); discs.push(gwt); gwt.userData.wheel = true;
-    return { g: P, discs, width: 1.05, depth: 0.25, name: "disc plough", ch: 0, offset: -1.2 }; }
-  function harrow() { const H = new THREE.Group(); H.name = "harrow";
-    add(new THREE.BoxGeometry(2.3, 0.1, 0.1), implPaint, 0, 0.62, -0.6, H); add(new THREE.BoxGeometry(2.3, 0.1, 0.1), implPaint, 0, 0.62, -1.4, H);
-    for (const s of [-1, 1]) add(new THREE.BoxGeometry(0.1, 0.1, 1.2), implPaint, s * 1.1, 0.62, -0.95, H);
-    add(new THREE.BoxGeometry(0.08, 0.5, 0.08), implPaint, 0, 0.9, -0.1, H); add(new THREE.BoxGeometry(0.1, 0.1, 0.6), implPaint, 0, 0.72, -0.35, H);
-    const discs = []; for (const [z, ang] of [[-0.65, 0.3], [-1.45, -0.3]]) { const gang = new THREE.Group(); gang.position.set(0, 0.24, z); gang.rotation.y = ang; H.add(gang);
-      add(new THREE.CylinderGeometry(0.025, 0.025, 2.2, 8), iron, 0, 0, 0, gang).rotation.z = Math.PI / 2;
-      for (let k = 0; k < 10; k++) { const d = new THREE.Group(); d.position.x = -1.0 + k * 0.222; d.rotation.y = Math.PI / 2; gang.add(d); discs.push(add(dish(0.23), discM, 0, 0, 0, d)); } }
-    return { g: H, discs, width: 2.3, depth: 0.12, name: "disc harrow", ch: 1, offset: -1.0 }; }
-  const imps = { plough: plough(), harrow: harrow() };
-  let current = imps.plough; hitch.add(current.g); current.g.position.set(0, -0.62, -0.75);
-  const parked = imps.harrow; scene.add(parked.g);
-  const parkAt = new THREE.Vector3(16, 0, 23.5); parked.g.position.set(parkAt.x, terrainH(parkAt.x, parkAt.z), parkAt.z); parked.g.rotation.y = Math.PI / 2;
+  // ---- implements: built in implements.js; one on the hitch, the rest parked in the yard
+  const imps = buildImplements({ iron, rubber, black, chrome, normalMap: paintBase.normalMap, tyreGeo });
+  Object.values(imps).forEach(I => I.g.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } }));
+  // the implement yard on the far side of the track south of Field C; implements face the track
+  const yard = { harrow: [16, 29.0], rotavator: [19.6, 29.0], ridger: [23.2, 28.6], sprayer: [27.2, 28.8], slasher: [31.2, 29.0] };
+  const park = (I, x, z, yaw) => { if (I.g.parent) I.g.parent.remove(I.g); scene.add(I.g); I.g.position.set(x, terrainH(x, z), z); I.g.rotation.set(0, yaw, 0); I.hitched = false; runImplement(I, 0, { hitched: false }); };
+  let current = imps.plough; T.add(current.g); current.hitched = true;
+  Object.entries(yard).forEach(([id, [x, z]]) => park(imps[id], x, z, Math.PI));
+  const parkAt = new THREE.Vector3(yard.harrow[0], 0, yard.harrow[1]);
+  const bits = new Bits(scene, Q.high ? 260 : 160), mist = new Particles(scene, Q.high ? 220 : 140, 0xffffff);
 
   // ---- state and physics ---------------------------------------------------------------
   const smoke = new Particles(scene, Q.high ? 220 : 120, 0x666666), dust = new Particles(scene, Q.high ? 180 : 90, 0x9a7a5a);
-  const S = { x: 22, z: 25.5, yaw: Math.PI * 1.5, v: 0, steer: 0, rpm: 0, running: false, starting: 0, lift: 1, liftTarget: 1, load: 0, worked: 0, hours: 1824.6, fuel: 0.72 };
+  const S = { x: 22, z: 25.5, yaw: Math.PI * 1.5, v: 0, steer: 0, rpm: 0, running: false, starting: 0, lift: 1, liftTarget: 1, dig: 0, load: 0, worked: 0, hours: 1824.6, fuel: 0.72 };
   const keys = { up: 0, down: 0, left: 0, right: 0 };
   const exhaustLocal = new THREE.Vector3(exX, 2.65, exZ), implLocal = new THREE.Vector3();
   let emitAcc = 0, dustAcc = 0, capA = 0, gaugeT = 0;
@@ -154,14 +145,32 @@ export function buildTractor(scene, Q, audio) {
     dial(80, S.running ? 0.22 + S.rpm * 0.6 : 0, "RPM x100", true); dial(250, S.fuel, "FUEL"); dial(420, S.running ? 0.45 + S.load * 0.15 : 0.1, "TEMP");
     c.fillStyle = "#9f9"; c.font = "bold 18px monospace"; c.fillText(S.hours.toFixed(1) + " h", 205, 120); gauge.needsUpdate = true; }
   drawGauges();
-  const api = { group: T, steerWheel: steer, state: S, keys, imps, get current() { return current; }, parked, parkAt, smoke, dust, wheels, seatLocal: new THREE.Vector3(0, 1.08, -0.2), stepLocal: new THREE.Vector3(-1.05, 0, 0.62), hitchLocal: new THREE.Vector3(0, 0, -1.8),
+  const api = { group: T, steerWheel: steer, state: S, keys, imps, get current() { return current; }, get parked() { return Object.values(imps).filter(I => !I.hitched); }, yard, parkAt, bits, mist, smoke, dust, wheels, seatLocal: new THREE.Vector3(0, 1.08, -0.2), stepLocal: new THREE.Vector3(-1.05, 0, 0.62), hitchLocal: new THREE.Vector3(0, 0, -1.8),
     solid: () => ({ cx: S.x, cz: S.z, yaw: S.yaw, hl: 2.3, hw: 1.1 }), onWork: null, onStall: null };
   api.start = () => { if (S.running || S.starting > 0) return; S.starting = 1.3; audio && audio.engine.crank(1300); };
   api.stop = () => { if (!S.running) return; S.running = false; audio && audio.engine.stop(); };
   api.toggleLift = () => { S.liftTarget = S.liftTarget ? 0 : 1; audio && audio.click(); };
-  api.swap = () => { const old = current, neu = parked === imps.harrow && current === imps.plough ? imps.harrow : imps.plough;
-    hitch.remove(old.g); scene.add(old.g); old.g.position.copy(neu.g.position); old.g.rotation.y = neu.g.rotation.y;
-    scene.remove(neu.g); hitch.add(neu.g); neu.g.position.set(0, -0.62, -0.75); neu.g.rotation.set(0, 0, 0); current = neu; api.parked = old; };
+  // hitch an implement from the yard; whatever was on the hitch goes back to that implement's bay
+  api.hitch = I => { if (!I || I === current) return; const at = I.g.position.clone(), yaw = I.g.rotation.y;
+    if (current) park(current, at.x, at.z, yaw);
+    scene.remove(I.g); T.add(I.g); I.hitched = true; current = I; S.dig = 0; layLinks(); };
+  api.unhitch = () => { if (!current) return; const p = T.localToWorld(new THREE.Vector3(0, 0, -1.22)); park(current, p.x, p.z, S.yaw); current = null; layLinks(); };
+  api.swap = () => { const I = api.parked.find(k => k.id === (current && current.id === "plough" ? "harrow" : "plough")); api.hitch(I); };
+  api.byName = n => Object.values(imps).find(I => I.name === n || I.id === n);
+  // parked implements block the researcher like any other object: their footprint as an axis-aligned box
+  api.implSolids = () => api.parked.map(I => { const c = Math.cos(I.g.rotation.y), s = Math.sin(I.g.rotation.y), hw = Math.min(I.id === "sprayer" ? 0.75 : I.width / 2 + 0.05, 1.3), z0 = -I.len, z1 = 0.15;
+    const pts = [[-hw, z0], [hw, z0], [-hw, z1], [hw, z1]].map(([x, z]) => [I.g.position.x + x * c + z * s, I.g.position.z - x * s + z * c]);
+    return { x0: Math.min(...pts.map(p => p[0])), x1: Math.max(...pts.map(p => p[0])), z0: Math.min(...pts.map(p => p[1])), z1: Math.max(...pts.map(p => p[1])) }; });
+  // link geometry: lower links from the hitch to the implement pins; the implement hangs from them
+  const pinL = new THREE.Vector3(), ptoW = new THREE.Vector3();
+  function layLinks(working) { const drop = 1 - S.lift, depth = current && working ? current.depth : 0;
+    const want = S.lift * 0.97 + drop * (0.55 - depth * S.dig), phi = Math.asin(Math.max(-0.9, Math.min(0.9, (want - 0.62) / 0.8)));
+    lowL.forEach(l => { l.rotation.x = phi; }); pinL.set(0, 0.62 + 0.8 * Math.sin(phi), -0.5 - 0.8 * Math.cos(phi));
+    if (current) { current.g.position.set(0, pinL.y - 0.55, pinL.z); current.g.rotation.set(-phi * 0.12, 0, 0); current.g.updateMatrix();
+      const tp = current.topPin.clone().applyMatrix4(current.g.matrix), dy = tp.y - (0.62 + 0.42), dz = tp.z + 0.5;
+      topL.rotation.x = Math.atan2(dy, -dz); topL.scale.z = Math.hypot(dy, dz) / 0.75; topL.visible = true; }
+    else { topL.rotation.x = -0.9; topL.scale.z = 0.7; } }
+  layLinks();
   const fwd = new THREE.Vector3(), tmp = new THREE.Vector3();
   api.update = (dt, wind, field, inField) => {
     if (S.starting > 0) { S.starting -= dt; if (S.starting <= 0) { S.running = true; S.rpm = 0.05; audio && audio.engine.start();
@@ -170,11 +179,12 @@ export function buildTractor(scene, Q, audio) {
     const thr = S.running ? (keys.up ? 1 : keys.down ? -0.6 : 0) : 0;
     S.steer += ((keys.left ? 1 : keys.right ? -1 : 0) * 0.55 - S.steer) * Math.min(1, dt * 3);
     S.lift += Math.sign(S.liftTarget - S.lift) * Math.min(Math.abs(S.liftTarget - S.lift), dt * 0.8);
-    const working = S.lift < 0.3 && inField;
-    const vmax = working ? (current.ch === 0 ? 1.7 : 2.4) : 3.2;
+    const working = !!current && current.ch !== null && S.lift < 0.3 && inField;
+    const pull = current && S.lift < 0.3 && (current.ch !== null ? inField : current.pto);
+    const vmax = working || pull ? current.speed : 3.2;
     S.v += (thr * vmax - S.v) * Math.min(1, dt * (thr ? 0.9 : 1.6));
     if (!S.running) S.v *= Math.max(0, 1 - dt * 2);
-    S.load += ((working ? (current.ch === 0 ? 0.9 : 0.55) * Math.min(1, Math.abs(S.v) / 1.2) : Math.abs(thr) * 0.25) - S.load) * Math.min(1, dt * 2);
+    S.load += ((working ? current.load * Math.min(1, Math.abs(S.v) / 1.2) : pull ? current.load * 0.6 : Math.abs(thr) * 0.25) - S.load) * Math.min(1, dt * 2);
     S.rpm += (((S.running ? 0.08 : 0) + Math.abs(thr) * 0.65 + S.load * 0.2) - S.rpm) * Math.min(1, dt * 2.5);
     S.yaw += S.v * Math.tan(S.steer) / 2.3 * dt;
     fwd.set(Math.sin(S.yaw), 0, Math.cos(S.yaw)); S.x += fwd.x * S.v * dt; S.z += fwd.z * S.v * dt;
@@ -186,11 +196,12 @@ export function buildTractor(scene, Q, audio) {
     T.position.set(S.x, yR + vib, S.z); T.rotation.set(0, 0, 0); T.rotateY(S.yaw); T.rotateX(-Math.atan2(yF - yR, 2.3)); T.rotateZ(Math.atan2(yRt - yL, 1.6) + vib * 2);
     wheels.forEach(w => { w.spin.rotation.x += S.v * dt / w.R; if (w.front) w.piv.rotation.y = S.steer; });
     steer.rotation.z = -S.steer * 2.2;
-    // hitch: lower links swing down, top link follows
-    const drop = (1 - S.lift); lowL.forEach(l => { l.rotation.x = -0.45 * drop + 0.15; }); topL.rotation.x = -0.2 * drop;
-    current.g.position.y = -0.62 + S.lift * 0.42 - drop * 0.14 - (working ? current.depth : 0) * 0.5; current.g.rotation.x = drop * 0.05;
+    // hitch: lower links carry the implement; it sinks to working depth in the field
+    S.dig += ((working ? 1 : 0) - S.dig) * Math.min(1, dt * 1.5); layLinks(working);
     lift[1].position.z = -0.1 - S.lift * 0.08;
-    current.discs.forEach(d => { if (S.lift < 0.3) d.rotation.y += S.v * dt / (d.userData.wheel ? 0.28 : 0.3); if (d.userData.wheel) d.rotation.x += S.v * dt / 0.28; });
+    if (current) { T.localToWorld(ptoW.set(0, 0.5, -0.62)); current.g.updateMatrixWorld(); const ptoLocal = current.g.worldToLocal(ptoW.clone());
+      runImplement(current, dt, { v: S.v, running: S.running, lowered: S.lift < 0.3, working, bits, mist, hitched: true, ptoLocal, cutGrass: !inField }); }
+    bits.update(dt); mist.update(dt, wind);
     // rain cap flutters with the exhaust pulses
     capA += ((S.running ? 0.3 + S.rpm * 1.0 + Math.sin(performance.now() * 0.03 * (1 + S.rpm)) * 0.15 * (S.rpm + 0.2) : 0) - capA) * Math.min(1, dt * 12); capPiv.rotation.z = Math.max(0, capA);
     // exhaust smoke: thin grey at idle, thick dark under load and acceleration
@@ -201,7 +212,7 @@ export function buildTractor(scene, Q, audio) {
     // tillage and dust
     if (working && Math.abs(S.v) > 0.15) { T.localToWorld(implLocal.set(0, 0, -0.5 + current.offset - 0.75));
       const gained = field.stamp(implLocal.x, implLocal.z, Math.PI / 2 - S.yaw, current.width, 0.9, current.ch); if (api.onWork) api.onWork(current.ch, gained, implLocal);
-      dustAcc += dt * Math.abs(S.v) * (current.ch === 0 ? 9 : 13);
+      dustAcc += dt * Math.abs(S.v) * (current.ch === 0 ? 9 : current.id === "rotavator" ? 18 : 13);
       while (dustAcc > 1) { dustAcc--; const side = (Math.random() - 0.5) * current.width; tmp.set(side, 0.25, -0.5 + current.offset - 1.0); T.localToWorld(tmp);
         dust.emit(tmp, new THREE.Vector3((Math.random() - 0.5) * 0.4, 0.3 + Math.random() * 0.4, (Math.random() - 0.5) * 0.4), { life: 2.5 + Math.random() * 2, s0: 0.3, s1: 2.2, a: 0.22, color: 0x8f7155, lift: 0.15, drag: 0.4 }); } }
     dust.update(dt, wind);
