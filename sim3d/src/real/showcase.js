@@ -16,6 +16,7 @@ import { buildFarmhouse, FH } from "./farmhouse.js";
 import { buildFarmer } from "./farmer.js";
 import { buildTractor } from "./tractor.js";
 import { makeAudio } from "./audio.js";
+import { buildLayout, LAYOUT_TASKS } from "./layout.js";
 
 const esc = s => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;");
 const TASKS = [
@@ -27,6 +28,7 @@ const TASKS = [
   { id: "start", t: "Climb onto the tractor and start the engine." },
   { id: "plough", t: "Lower the plough and plough Field C (70% or more)." },
   { id: "harrow", t: "Hitch the disc harrow and harrow the ploughed land (70% or more)." },
+  ...LAYOUT_TASKS,
 ];
 
 export function mount(el, opts = {}) {
@@ -103,6 +105,8 @@ export function mount(el, opts = {}) {
   const P = { x: 9.5, z: 7, y: 0 }; farmer.yaw = -2.3;
   const cam = { yaw: farmer.yaw + Math.PI, pitch: 0.3, dist: 4.4, cur: new THREE.Vector3(), look: new THREE.Vector3(), override: null };
   const keys = {};
+  const LAY = buildLayout({ scene, audio, mistake: (a, b) => mistake(a, b), complete: (a, b) => complete(a, b), logBook: t => logBook(t), toast: (a, b, c) => toast(a, b, c), renderNB: () => renderNB(),
+    hasTape: () => house.items.tape.taken, task: id => !!S.task[id], setTimeScale: k => { S.timeScale = k; } });
   function logBook(t) { const hh = Math.floor(S.clock / 60), mm = Math.floor(S.clock % 60); S.log.push((hh < 10 ? "0" : "") + hh + ":" + (mm < 10 ? "0" : "") + mm + "  " + t); }
   function toast(title, body, kind = "") { const tt = $(".ts-toast"); tt.className = "ts-toast show " + kind; tt.querySelector("b").textContent = title; tt.querySelector("span").textContent = body;
     clearTimeout(toast.h); toast.h = setTimeout(() => tt.classList.remove("show"), kind === "good" ? 3800 : 7000); }
@@ -110,15 +114,16 @@ export function mount(el, opts = {}) {
   function mistake(title, body) { S.mistakes++; S.notes.push(title); toast(title, body); logBook("Note: " + title); }
   function complete(id, msg) { if (S.task[id]) return; S.task[id] = true; logBook(msg || TASKS.find(t => t.id === id).t); renderNB(); toast("Done", msg || TASKS.find(t => t.id === id).t, "good"); }
   function renderNB() {
+    if (document.activeElement && document.activeElement.tagName === "SELECT" && el.contains(document.activeElement)) return;  // don't close an open menu
     const first = TASKS.findIndex(t => !S.task[t.id]);
     $(".ts-nb-stages").innerHTML = TASKS.map((t, i) => `<span class="${S.task[t.id] ? "done" : i === first ? "now" : ""}"></span>`).join("");
-    $(".ts-nb-body").innerHTML = `<div class="ts-ctx">You are the trial officer at the BreedLab research station. Before Field C can be laid out, get ready in the farmhouse, check the seed cold room, then plough and harrow the field. Click the scene, then use the keys below.</div>` +
+    $(".ts-nb-body").innerHTML = `<div class="ts-ctx">${S.task.harrow ? "Field C is ploughed and harrowed. Now lay out the variety trial: choose the design, fetch the layout kit, then measure, peg, string and label the plots. Walk to each glowing or red-and-white marker and press E." : "You are the trial officer at the BreedLab research station. Before Field C can be laid out, get ready in the farmhouse, check the seed cold room, then plough and harrow the field. Click the scene, then use the keys below."}</div>` + LAY.card() +
       TASKS.map((t, i) => `<div class="ts-sub ${S.task[t.id] ? "done" : i === first ? "now" : ""}"><span class="k"><span>${i + 1}</span></span><div>${esc(t.t)}${t.id === "plough" && S.coverage[0] > 0.01 ? ` <b>${Math.round(S.coverage[0] * 100)}%</b>` : ""}${t.id === "harrow" && S.coverage[1] > 0.01 ? ` <b>${Math.round(S.coverage[1] * 100)}%</b>` : ""}</div></div>`).join("") +
       `<div class="ts-card"><b>Kit</b><p>${["boots", "gloves", "hat", "tape", "book"].filter(k => farmer.ppe[k] || (k === "book" && house.items.book.taken) || (k === "tape" && house.items.tape.taken)).map(k => ({ boots: "Rubber boots (worn)", gloves: "Work gloves (worn)", hat: "Sun hat (worn)", tape: "Measuring tape", book: "Field book" })[k]).join(", ") || "Nothing yet."}</p></div>` +
       `<div class="ts-card"><b>Cold room</b><p>${house.cold.power ? `Reading ${house.cold.T.toFixed(1)} °C and ${Math.round(house.cold.RH)}% RH. Set to ${house.cold.setT} °C and ${house.cold.setRH}% RH.` : "The controller is switched off."}</p></div>`;
     const done = TASKS.every(t => S.task[t.id]);
-    $(".ts-nb-foot").innerHTML = `<button class="ts-btn ghost rs-bookbtn">Open field book (B)</button>` + (S.task.plough && !S.task.harrow || (S.mode === "drive" && !S.task.plough) ? `<button class="ts-btn ghost rs-auto">${S.autopilot ? "Stop the operator" : "Let the operator drive the passes"}</button>` : "") + (done ? `<div class="ts-card"><b>Field C is ready</b><p>${S.mistakes ? S.mistakes + " notes were raised; they are in your field book." : "No mistakes."} Next: lay out the plots.</p></div>` : "");
-    const bb = $(".rs-bookbtn"); if (bb) bb.onclick = openBook; const ab = $(".rs-auto"); if (ab) ab.onclick = () => { S.autopilot ? stopAuto() : startAuto(); renderNB(); };
+    $(".ts-nb-foot").innerHTML = `<button class="ts-btn ghost rs-bookbtn">Open field book (B)</button>` + (S.task.plough && !S.task.harrow || (S.mode === "drive" && !S.task.plough) ? `<button class="ts-btn ghost rs-auto">${S.autopilot ? "Stop the operator" : "Let the operator drive the passes"}</button>` : "") + LAY.foot() + (done ? `<div class="ts-card"><b>Field C is laid out</b><p>${S.mistakes ? S.mistakes + " notes were raised; they are in your field book." : "No mistakes."} Next: sowing.</p></div>` : "");
+    const bb = $(".rs-bookbtn"); if (bb) bb.onclick = openBook; const ab = $(".rs-auto"); if (ab) ab.onclick = () => { S.autopilot ? stopAuto() : startAuto(); renderNB(); }; LAY.bind(el);
   }
   function openBook() { const m = $(".rs-over .ts-modal"); $(".rs-over").classList.add("show");
     m.innerHTML = `<div class="rs-book"><div class="rs-paper"><h3>Field book</h3><p class="rs-hand">Field C, maize variety trial, 2026/27<br>Officer: trial officer</p>${S.log.map(l => `<p class="rs-hand">${esc(l)}</p>`).join("") || `<p class="rs-hand">No entries yet.</p>`}</div></div><div class="ts-modal-foot"><span></span><button class="ts-btn rs-close">Close</button></div>`;
@@ -208,7 +213,7 @@ export function mount(el, opts = {}) {
 
   // ---- interaction lookup
   const near = { cur: null };
-  function allInteract() { return [...house.interact.filter(i => !(i.hidden && i.hidden())).map(i => ({ ...i, pos: i.at })), ...tInteract.filter(t => t.show()).map(t => ({ ...t, pos: t.at() })),
+  function allInteract() { return [...house.interact.filter(i => !(i.hidden && i.hidden())).map(i => ({ ...i, pos: i.at })), ...tInteract.filter(t => t.show()).map(t => ({ ...t, pos: t.at() })), ...(S.mode === "walk" ? LAY.interact() : []),
     ...(S.mode === "drive" ? [{ id: "engine", label: () => tractor.state.running ? "Switch off the engine" : "Turn the key to start the engine", act: () => { const st = tractor.state;
       if (st.running) { tractor.stop(); logBook("Engine off."); } else { tractor.start(); setTimeout(() => { if (tractor.state.running) { logBook("Engine started: " + tractor.state.hours.toFixed(1) + " h on the meter."); complete("start", "Engine running. Drive to Field C."); } }, 1500); } }, pos: null }] : [])]; }
   function findNear() { if (S.mode === "drive") { const e = allInteract().find(i => i.id === "engine"); return e; } if (S.mode !== "walk") return null;
@@ -293,22 +298,23 @@ export function mount(el, opts = {}) {
       if (S.coverage[0] >= 0.7) complete("plough", "Field C ploughed (" + Math.round(S.coverage[0] * 100) + "%).");
       if (S.coverage[1] >= 0.7) complete("harrow", "Field C harrowed (" + Math.round(S.coverage[1] * 100) + "%). Ready for layout.");
       nbT++; if (nbT % 3 === 0) renderNB(); }
+    LAY.tick(dt0, P);
     near.cur = findNear();
     const pr = $(".rs-prompt"); if (near.cur && !$(".rs-over").classList.contains("show")) { pr.innerHTML = `<kbd>E</kbd> ${esc(near.cur.label())}${S.mode === "drive" ? ` &nbsp; <kbd>L</kbd> ${st.liftTarget ? "Lower the " : "Raise the "}${esc(tractor.current.name)} &nbsp; <kbd>F</kbd> Climb down` : ""}`; pr.classList.add("show"); } else pr.classList.remove("show");
     $(".rs-keys").textContent = ctrlHelp();
     const hh = Math.floor(S.clock / 60) % 24, mm = Math.floor(S.clock % 60); $(".rs-clock").textContent = `Mon 1 Jun · ${hh}:${mm < 10 ? "0" : ""}${mm} · 28 °C${S.timeScale > 1 ? " · time ×" + S.timeScale : ""}`;
     updateCamera(dt0);
-    composer.render(dt0);
+    if (!(api && api.noRender)) composer.render(dt0);
   }
   let raf = 0; function loop() { raf = requestAnimationFrame(loop); if (fixedDt === null) frame(clock.getDelta()); }
   renderNB(); loop();
 
   // ---- hooks for tests and recording
-  const api = { S, P, cam, farmer, tractor, house, G, renderer, camera, scene, frame, keys,
+  var api = { noRender: false, S, P, cam, farmer, tractor, house, G, renderer, camera, scene, frame, keys,
     setFixed(dt) { fixedDt = dt; }, step(n = 1, dt = 1 / 30) { for (let i = 0; i < n; i++) frame(dt); },
     press(k, down = true) { onKey({ key: k, preventDefault() {} }, down); },
     walkTo(x, z) { S.walkTarget = { x, z }; }, act(id) { const i = allInteract().find(k => k.id === id); if (i) { near.cur = i; useNearest(); } return !!i; }, mount, use() { near.cur = findNear(); useNearest(); }, near: () => near.cur && near.cur.id,
     teleport(x, z, yaw) { P.x = x; P.z = z; P.y = floorAt(x, z); if (yaw !== undefined) { farmer.yaw = yaw; cam.yaw = yaw + Math.PI; } cam.cur.set(0, 0, 0); cam.look.set(0, 0, 0); },
-    startAuto, stopAuto, openBook, toast, complete, renderNB, dismount };
+    LAY, startAuto, stopAuto, openBook, toast, complete, renderNB, dismount };
   return api;
 }
