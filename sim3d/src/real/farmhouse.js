@@ -4,6 +4,7 @@
 import * as THREE from "three";
 import { pbr, place, boxUV, canvasTex, dimEnv } from "./assets.js";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
+import { makeProps } from "./props.js";
 
 // building footprint (world): x -3.5..3.5 (front wall at +3.5 faces the field), z -6..6
 export const FH = { x0: -3.5, x1: 3.5, z0: -6, z1: 6, h: 3.0, floor: 0.25 };
@@ -178,7 +179,7 @@ export function buildFarmhouse(scene, Q, audio) {
     const t = canvasTex(128, 128, (c, W) => { c.fillStyle = "#e8dcc0"; c.fillRect(0, 0, W, W); c.fillStyle = "#fff"; c.fillRect(22, 24, 84, 62); c.fillStyle = "#1d3a6b"; c.font = "bold 26px sans-serif"; c.fillText(e, 30, 52); c.font = "13px sans-serif"; c.fillText("2025B  11.6%", 28, 74); });
     return (tagCache[k] = new THREE.MeshStandardMaterial({ map: t, roughness: 0.95, envMapIntensity: IN })); };
   const shelves = [];
-  for (const sx of [-2.4, -0.6, 1.1]) place(g, "steel_frame_shelves_01", { pos: [sx, F, 5.45], height: 2.2, interior: IN, onLoad: m => { shelves.push(m);
+  for (const sx of [-2.4, -0.6, 1.1]) place(g, "steel_frame_shelves_01", { pos: [sx, F, 5.45], height: 2.2, interior: IN, onLoad: m => { shelves.push(m); PR.addSolid(m);
     const bb = new THREE.Box3().setFromObject(m), sz = new THREE.Vector3(); bb.getSize(sz); const levels = [0.08, 0.31, 0.55, 0.78].map(k => bb.min.y + sz.y * k + 0.03);
     levels.forEach((y, li) => { const n = Math.floor(sz.x / 0.3); for (let k = 0; k < n; k++) { if ((k * 7 + li * 3 + Math.round(sx * 10)) % 5 === 0) continue;
       const x = bb.min.x + 0.17 + k * (sz.x - 0.3) / Math.max(1, n - 1), tag = seedTag(li * 10 + k + Math.round(sx * 3));
@@ -232,41 +233,94 @@ export function buildFarmhouse(scene, Q, audio) {
     dispT += dt; if (dispT > 0.25) { dispT = 0; drawDisp(); }
   });
 
-  // ---- tool store contents -----------------------------------------------------------------
+  // ---- tool store contents: a maize breeding station store ----------------------------------
+  // Facing in from the door (east wall): the far wall is west, the right wall south, the left wall north.
+  const PR = makeProps({ g, solids, interact, IN, F, roomAt: (x, z) => out.roomAt(x, z) }), B = PR.B;
   const items = {};
-  const pick = (id, label, model, opts) => { items[id] = { id, label, model: null, taken: false };
+  const pick = (id, label, model, opts) => { items[id] = { id, label, model: null, taken: false, where: opts.where };
     place(g, model, { ...opts, interior: IN, onLoad: m => { items[id].model = m; } });
-    interact.push({ id: "item:" + id, at: new THREE.Vector3(...opts.pos).add(new THREE.Vector3(0, opts.hy || 0.6, 0)), r: 1.25, inside: "store", label: () => "Pick up the " + label,
+    interact.push({ id: "item:" + id, at: new THREE.Vector3(...opts.pos).add(new THREE.Vector3(0, opts.hy || 0.6, 0)), r: 1.35, inside: "store", label: () => "Pick up the " + label,
       act: () => { const it = items[id]; if (it.taken) return; it.taken = true; if (it.model) it.model.visible = false; if (audio) audio.pickup(); out.onPick && out.onPick(id); }, hidden: () => items[id].taken }); };
-  place(g, "steel_frame_shelves_01", { pos: [-3.0, F, -4.1], rotY: Math.PI / 2, height: 2.0, interior: IN });
-  place(g, "steel_frame_shelves_01", { pos: [-1.2, F, -5.55], rotY: 0, height: 2.0, interior: IN });
-  pick("boots", "rubber boots", "rubber_boots", { pos: [-2.85, F + 0.02, -3.5], size: 0.42, rotY: 1.3, hy: 0.25 });
-  pick("gloves", "work gloves", "garden_gloves_01", { pos: [-2.95, F + 0.98, -4.55], size: 0.28, rotY: 0.4, hy: 0.1 });
-  pick("hat", "sun hat", "fishermans_hat", { pos: [-2.95, F + 1.4, -3.75], size: 0.4, hy: 0.1 });
-  pick("tape", "measuring tape", "measuring_tape_01", { pos: [-1.6, F + 0.98, -5.5], size: 0.2, hy: 0.1 });
-  place(g, "rusted_spade_01", { pos: [-0.2, F, -5.75], height: 1.15, rotY: 0.2, interior: IN, onLoad: m => { m.rotation.x = -0.18; } });
-  place(g, "wooden_broom", { pos: [0.3, F, -5.78], height: 1.35, interior: IN, onLoad: m => { m.rotation.x = -0.15; } });
-  place(g, "machete", { pos: [-1.0, F + 0.56, -5.55], height: 0.05, interior: IN });
-  place(g, "watering_can_metal_01", { pos: [1.4, F, -5.4], size: 0.55, rotY: 0.6, interior: IN });
-  place(g, "metal_jerrycan", { pos: [2.4, F, -5.55], height: 0.48, interior: IN });
-  place(g, "plastic_jerrycan", { pos: [2.85, F, -5.5], height: 0.42, rotY: 0.5, interior: IN });
-  place(g, "compost_bags", { pos: [1.8, F, -2.8], size: 1.0, rotY: 0.2, interior: IN });
-  place(g, "cement_bag", { pos: [0.6, F, -2.6], size: 0.75, rotY: -0.3, interior: IN });
-  place(g, "plastic_crate_01", { pos: [-0.9, F, -2.6], size: 0.55, interior: IN });
-  place(g, "wooden_crate_01", { pos: [-0.3, F, -2.55], size: 0.55, rotY: 0.3, interior: IN });
-  place(g, "hand_truck", { pos: [2.6, F, -3.9], height: 1.2, rotY: -1.2, interior: IN });
-  place(g, "wooden_ladder", { pos: [-3.15, F, -2.6], height: 2.4, rotY: Math.PI / 2, interior: IN, onLoad: m => { m.rotation.z = 0.12; } });
+  const shelf = (x, z, rotY, h = 2.0) => PR.prop("steel_frame_shelves_01", { pos: [x, F, z], rotY, height: h });
+  shelf(-3.0, -4.1, Math.PI / 2);          // far wall: safety gear
+  shelf(-1.2, -5.55, 0);                   // right wall, far unit: layout kit
+  shelf(0.25, -5.55, 0);                   // right wall, near unit: bags, envelopes and tags
+  // safety gear (PPE)
+  pick("boots", "rubber boots", "rubber_boots", { pos: [-2.75, F + 0.02, -3.45], size: 0.42, rotY: 1.3, hy: 0.25, where: "Rubber boots: on the floor at the foot of the shelf on the far wall of the tool store." });
+  pick("gloves", "work gloves", "garden_gloves_01", { pos: [-2.9, F + 0.98, -4.5], size: 0.34, rotY: 0.4, hy: 0.1, where: "Work gloves: middle shelf of the unit on the far wall of the tool store." });
+  pick("hat", "sun hat", "fishermans_hat", { pos: [-2.95, F + 1.4, -3.8], size: 0.4, hy: 0.1, where: "Sun hat: top shelf of the unit on the far wall of the tool store." });
+  pick("tape", "measuring tape", "measuring_tape_01", { pos: [-1.6, F + 0.98, -5.5], size: 0.2, hy: 0.1, where: "Measuring tape: middle shelf of the far unit on the right wall of the tool store." });
+  const lvl = [0.19, 0.65, 1.13, 1.59].map(y => F + y);
+  PR.make(gg => B.carton(gg, "masks", [["DUST MASKS", 26], ["FFP2  x20", 24]], 0.26, 0.14, 0.2), { pos: [-2.95, F + 1.4, -4.4], rotY: Math.PI / 2 });
+  PR.make(B.goggles, { pos: [-2.9, F + 0.98, -4.05], rotY: Math.PI / 2 });
+  PR.make(B.earMuffs, { pos: [-2.9, F + 0.98, -3.75], rotY: Math.PI / 2 });
+  PR.make(gg => B.carton(gg, "glv", [["NITRILE GLOVES", 22], ["for seed dressing", 18]], 0.26, 0.12, 0.14), { pos: [-2.95, lvl[0], -4.3], rotY: Math.PI / 2 });
+  // right wall, near unit: pollination and harvest supplies
+  [["shoot", "SHOOT BAGS", 0xf3efe6, -0.12], ["tassel", "TASSEL BAGS", 0xc9a46b, 0.22], ["poll", "POLLINATION BAGS", 0xe9e4d6, 0.56]].forEach(([k, t, c, x]) => PR.make(gg => B.bagBundle(gg, k, t, c), { pos: [x, lvl[2], -5.52] }));
+  PR.make(gg => B.carton(gg, "glass", [["GLASSINE", 24], ["ENVELOPES", 24]], 0.3, 0.18, 0.24), { pos: [-0.05, lvl[3], -5.52] });
+  PR.make(gg => B.carton(gg, "env", [["SEED", 24], ["ENVELOPES", 24]], 0.3, 0.18, 0.24), { pos: [0.3, lvl[3], -5.52] });
+  PR.make(gg => B.carton(gg, "tags", [["PLOT TAGS", 22], ["& TIE-ONS", 22]], 0.24, 0.16, 0.22), { pos: [0.62, lvl[3], -5.52] });
+  PR.make(B.tagRolls, { pos: [0.55, lvl[1], -5.5] });
+  PR.make(B.ropeCoil, { pos: [-0.05, lvl[1], -5.5] });
+  PR.make(B.tapeReel, { pos: [0.25, lvl[1], -5.5] });
+  PR.make(B.tarp, { pos: [0.0, lvl[0], -5.5] });
+  PR.make(B.meshBags, { pos: [0.5, lvl[0], -5.5] });
+  // right wall, tool rack: hoes, rakes, cutlasses, spade, broom and jab planters lean against the wall
+  PR.make(B.rack, { pos: [1.9, F, -5.84], solid: false });
+  [[1.4, B.hoe], [1.6, B.hoe], [1.8, B.rake], [2.0, B.rake], [2.4, B.jabPlanter], [2.55, B.jabPlanter]].forEach(([x, f]) => PR.make(gg => { f(gg); gg.rotation.x = -0.16; }, { pos: [x, F, -5.72] }));
+  PR.prop("rusted_spade_01", { pos: [2.2, F, -5.75], height: 1.15, rotY: 0.2, onLoad: m => { m.rotation.x = -0.18; } });
+  PR.prop("wooden_broom", { pos: [1.2, F, -5.78], height: 1.35, onLoad: m => { m.rotation.x = -0.15; } });
+  PR.prop("machete", { pos: [1.7, F + 1.25, -5.8], height: 0.05, solid: false, onLoad: m => { m.rotation.x = Math.PI / 2; } });
+  PR.prop("machete", { pos: [2.1, F + 1.25, -5.8], height: 0.05, solid: false, onLoad: m => { m.rotation.x = Math.PI / 2; } });
+  PR.prop("machete", { pos: [-1.0, F + 0.56, -5.55], height: 0.05 });
+  PR.prop("trowel_01", { pos: [-0.7, F + 0.98, -5.5], size: 0.3 });
+  // right wall by the door: knapsack sprayers, watering can
+  PR.make(gg => B.sprayer(gg, 0xe8a317), { pos: [2.75, F, -5.65], move: "sprayer1", label: "knapsack sprayer" });
+  PR.make(gg => B.sprayer(gg, 0x2f7fc0), { pos: [3.12, F, -5.65], rotY: -0.2, move: "sprayer2", label: "knapsack sprayer" });
+  PR.prop("watering_can_metal_01", { pos: [3.1, F, -5.15], size: 0.5, rotY: 0.6, move: "can", label: "watering can" });
+  // far corner: fuel and water
+  PR.prop("metal_jerrycan", { pos: [-3.05, F, -5.55], height: 0.48, move: "jerry1", label: "fuel can" });
+  PR.prop("plastic_jerrycan", { pos: [-2.6, F, -5.6], height: 0.42, rotY: 0.5, move: "jerry2", label: "water can" });
   place(g, "garden_hose_wall_mounted_01", { pos: [-3.1, F + 0.7, -5.2], size: 0.55, rotY: Math.PI / 2, interior: IN });
-  place(g, "trowel_01", { pos: [-0.7, F + 0.98, -5.5], size: 0.3, interior: IN });
+  // left wall: workbench with the seed lab tools, first-aid kit above
+  PR.prop("WoodenTable_03", { pos: [-2.0, F, -2.42], size: 1.33, surface: true });
+  const top = F + 0.83;
+  PR.make(B.scale, { pos: [-2.45, top, -2.45], move: "scale", label: "bench balance" });
+  PR.make(B.seedCounter, { pos: [-2.05, top, -2.42], move: "counter", label: "seed counter" });
+  PR.make(B.moistureMeter, { pos: [-1.7, top, -2.45], rotY: 0.3, move: "meter", label: "grain moisture meter" });
+  PR.prop("vintage_stapler", { pos: [-1.5, top, -2.55], size: 0.16, rotY: 0.5 });
+  PR.prop("stationery_supplies", { pos: [-1.5, top, -2.3], size: 0.2 });
+  PR.prop("metal_toolbox", { pos: [-1.75, F, -2.42], size: 0.4, move: "toolbox", label: "toolbox" });
+  PR.make(B.platformScale, { pos: [-2.95, F, -3.2], rotY: Math.PI / 2, move: "platform", label: "platform scale", push: true });
+  place(g, "medical_box", { pos: [-1.0, F + 1.35, -2.2], size: 0.35, interior: IN });
+  { const sgn = new THREE.Mesh(new THREE.PlaneGeometry(0.34, 0.12), new THREE.MeshStandardMaterial({ map: canvasTex(256, 90, lines => { lines.fillStyle = "#1d8a3a"; lines.fillRect(0, 0, 256, 90); lines.fillStyle = "#fff"; lines.font = "bold 40px Arial"; lines.textAlign = "center"; lines.fillText("FIRST AID", 128, 60); }), roughness: 0.7 }));
+    sgn.position.set(-1.0, F + 1.8, -2.09); sgn.rotation.y = Math.PI; g.add(sgn); }
+  // left wall: fertiliser on a pallet, seed and compost bags, crates and the hand truck
+  PR.make(B.fertStack, { pos: [-0.35, F, -2.66], solid: true });
+  PR.make(B.seedBags, { pos: [0.75, F, -2.45], move: "seedbags", label: "maize seed bags" });
+  PR.prop("compost_bags", { pos: [1.5, F, -2.5], size: 0.75, rotY: 0.2 });
+  PR.prop("plastic_crate_02", { pos: [2.2, F, -2.45], size: 0.5, move: "crate1", label: "plastic crate" });
+  PR.prop("plastic_crate_03", { pos: [2.2, F + 0.26, -2.45], size: 0.48, move: "crate2", label: "plastic crate" });
+  PR.prop("hand_truck", { pos: [3.0, F, -2.5], height: 1.2, rotY: Math.PI, move: "truck", label: "hand truck", push: true });
+  // middle of the floor, clear of the walkway: the wheelbarrow and buckets
+  PR.make(B.wheelbarrow, { pos: [0.95, F, -3.4], move: "barrow", label: "wheelbarrow", push: true, tilt: -0.28, tiltLift: 0.17 });
+  PR.make(gg => B.bucket(gg, 0x2a6fb0), { pos: [-1.0, F, -3.05], move: "bucket1", label: "bucket" });
+  PR.make(gg => B.bucket(gg, 0xd9a520), { pos: [-0.65, F, -3.15], move: "bucket2", label: "bucket" });
+  PR.prop("plastic_crate_01", { pos: [-2.1, F, -3.25], size: 0.5, move: "crate3", label: "harvest crate" });
+  PR.prop("wooden_ladder", { pos: [-3.2, F, -2.6], height: 2.4, rotY: Math.PI / 2, onLoad: m => { m.rotation.z = 0.12; } });
 
   // ---- office -----------------------------------------------------------------------------
-  place(g, "metal_office_desk", { pos: [-2.2, F, 0.2], rotY: Math.PI / 2, size: 1.5, interior: IN });
-  place(g, "plastic_monobloc_chair_01", { pos: [-1.4, F, 0.3], rotY: -Math.PI / 2, height: 0.82, interior: IN });
+  PR.prop("metal_office_desk", { pos: [-2.2, F, 0.2], rotY: Math.PI / 2, size: 1.5, surface: true });
+  PR.prop("plastic_monobloc_chair_01", { pos: [-1.4, F, 0.3], rotY: -Math.PI / 2, height: 0.82, move: "chair", label: "chair" });
+  PR.prop("metal_stool_02", { pos: [-1.2, F, 1.4], height: 0.46, move: "stool", label: "stool" });
+  PR.prop("vintage_wooden_drawer_01", { pos: [-3.0, F, -1.3], rotY: Math.PI / 2, size: 1.2 });
+  PR.prop("binder_notebook", { pos: [-3.0, F + 1.09, -1.45], size: 0.3 });
+  PR.prop("pastic_torch_6v", { pos: [-3.0, F + 1.09, -1.05], size: 0.2 });
   place(g, "medical_box", { pos: [-1.8, F + 1.4, -1.86], size: 0.35, interior: IN });
-  place(g, "korean_fire_extinguisher_01", { pos: [3.05, F, -1.6], height: 0.55, interior: IN });
+  PR.prop("korean_fire_extinguisher_01", { pos: [3.05, F, -1.6], height: 0.55, move: "extinguisher", label: "fire extinguisher" });
   place(g, "wall_clock", { pos: [0.0, F + 2.25, -1.88], size: 0.32, interior: IN });
-  place(g, "seeding_tray_01", { pos: [-2.5, F + 0.76, -0.25], size: 0.45, interior: IN });
-  items.book = { id: "book", taken: false, model: null };
+  PR.prop("seeding_tray_01", { pos: [-2.5, F + 0.79, -0.25], size: 0.45, move: "tray", label: "seed tray" });
+  items.book = { id: "book", taken: false, model: null, where: "Field book: the clipboard on the office desk, by the far wall of the office (the wooden door in the middle of the veranda)." };
   place(g, "clipboard", { pos: [-2.05, F + 0.76, 0.35], size: 0.32, rotY: 0.3, interior: IN, onLoad: m => { items.book.model = m; } });
   interact.push({ id: "item:book", at: new THREE.Vector3(-2.0, F + 0.9, 0.35), r: 1.3, inside: "office", label: () => "Take the field book",
     act: () => { if (items.book.taken) return; items.book.taken = true; if (items.book.model) items.book.model.visible = false; if (audio) audio.pickup(); out.onPick && out.onPick("book"); }, hidden: () => items.book.taken });
@@ -286,7 +340,7 @@ export function buildFarmhouse(scene, Q, audio) {
   // seed packets on a shelf in the office
   const packet = (txt, i) => canvasTex(256, 360, (c, W, H) => { c.fillStyle = "#efe4cc"; c.fillRect(0, 0, W, H); c.fillStyle = "#2a5d3b"; c.fillRect(0, 0, W, 70); c.fillStyle = "#fff"; c.font = "bold 34px sans-serif"; c.fillText(txt[0], 16, 48);
     c.fillStyle = "#222"; c.font = "22px sans-serif"; txt.slice(1).forEach((s, k) => c.fillText(s, 16, 115 + k * 40)); c.strokeStyle = "#999"; c.strokeRect(6, 6, W - 12, H - 12); });
-  place(g, "steel_frame_shelves_01", { pos: [2.6, F, 1.55], height: 1.8, interior: IN });
+  PR.prop("steel_frame_shelves_01", { pos: [2.6, F, 1.55], height: 1.8 });
   const entries = ["V1", "V2", "V3", "V4", "V5", "V6", "CHK"];
   entries.forEach((e, i) => { const t = packet([e, "Pedigree: WL" + (230 + i * 7), "Plot: C-" + (101 + i), "Harvest: 14/11/2025", "Moisture: 11.8%", "Wt: 250 g"], i);
     const pk = new THREE.Mesh(boxUV(0.12, 0.17, 0.03, 1), [null, null, null, null, null, null].map((_, f) => new THREE.MeshStandardMaterial({ map: f === 4 ? t : null, color: f === 4 ? 0xffffff : 0xe6dcc4, roughness: 0.9, envMapIntensity: IN })));
@@ -320,11 +374,14 @@ export function buildFarmhouse(scene, Q, audio) {
   const rgc = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.065, 0.32, 20, 1, true), new THREE.MeshStandardMaterial({ color: 0xdde6ea, transparent: true, opacity: 0.6, roughness: 0.1, side: THREE.DoubleSide })); rgc.position.set(11.6, 1.16, 7.3); scene.add(rgc);
   place(scene, "security_light", { pos: [FH.x1 + 0.12, F + 2.55, -1.2], size: 0.35, rotY: Math.PI / 2 });
   place(scene, "power_box_01", { pos: [FH.x1 + 0.16, F + 1.2, -1.45], height: 0.4, rotY: Math.PI / 2 });
-  place(scene, "metal_trash_can", { pos: [5.0, 0.18, 5.4], height: 0.7 });
-  place(scene, "old_tyre", { pos: [-4.6, 0, 3.0], size: 0.75, onLoad: m => { m.rotation.z = 1.35; } });
+  place(scene, "metal_trash_can", { pos: [5.0, 0.18, 5.4], height: 0.7, onLoad: m => PR.addSolid(m) });
+  place(scene, "old_tyre", { pos: [-4.6, 0, 3.0], size: 0.75, onLoad: m => { m.rotation.z = 1.35; PR.addSolid(m); } });
+  // posts and poles are solid too
+  [[11.6, 7.3, 0.06], [10.5, 9, 0.06]].forEach(([x, z, r]) => solids.push({ x0: x - r, x1: x + r, z0: z - r, z1: z + r }));
+  sg.updateMatrixWorld(true); for (const dx of [-0.85, 0.85]) { const p = sg.localToWorld(new THREE.Vector3(dx, 0, -0.04)); solids.push({ x0: p.x - 0.05, x1: p.x + 0.05, z0: p.z - 0.05, z1: p.z + 0.05 }); }
   solids.push({ x0: FH.x0 - 0.2, x1: FH.x1 - 0.1, z0: FH.z0 - 0.2, z1: FH.z0 + 0.1 });
 
-  const out = { group: g, solids, interact, tick, doors, rooms, cold: cr, items, roomAt: (x, z) => {
+  const out = { group: g, solids, interact, tick, doors, rooms, cold: cr, items, props: PR, roomAt: (x, z) => {
     if (x < FH.x0 || x > FH.x1 || z < FH.z0 || z > FH.z1) return null; return z < -2 ? "store" : z < 2 ? "office" : "cold"; } };
   return out;
 }

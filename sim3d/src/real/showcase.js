@@ -10,7 +10,7 @@ import { UnrealBloomPass } from "three/examples/jsm/postprocessing/UnrealBloomPa
 import { OutputPass } from "three/examples/jsm/postprocessing/OutputPass.js";
 import { SMAAPass } from "three/examples/jsm/postprocessing/SMAAPass.js";
 import { ShaderPass } from "three/examples/jsm/postprocessing/ShaderPass.js";
-import { ASSET_ROOT, sky, place, onProgress, setAniso } from "./assets.js";
+import { ASSET_ROOT, sky, place, onProgress, setAniso, canvasTex } from "./assets.js";
 import { buildGround, terrainH, FIELD, wind } from "./ground.js";
 import { buildFarmhouse, FH } from "./farmhouse.js";
 import { buildHuman } from "./human.js";
@@ -70,11 +70,11 @@ export function mount(el, opts = {}) {
   [[-14, -16, 9, "tree_small_02"], [-18, 10, 8, "tree_small_02"], [8, -22, 11, "island_tree_02"], [-6, 22, 10, "tree_small_02"], [62, -30, 9, "tree_small_02"], [64, 26, 12, "island_tree_01"],
    [-30, -4, 12, "island_tree_03"], [30, 36, 8, "tree_small_02"], [40, -36, 9, "tree_small_02"], [-12, -2, 7, "tree_small_02"], [74, 0, 11, "island_tree_02"], [22, -34, 7, "tree_small_02"],
    [48, 38, 9, "island_tree_03"], [-26, 26, 9, "tree_small_02"], [86, -18, 10, "tree_small_02"], [-40, -30, 12, "island_tree_01"]].forEach(([x, z, h, id]) =>
-    place(scene, id, { pos: [x, terrainH(x, z) - 0.05, z], height: h, rotY: R(0, 6) }));
+    { place(scene, id, { pos: [x, terrainH(x, z) - 0.05, z], height: h, rotY: R(0, 6) }); house.solids.push({ x0: x - 0.3, x1: x + 0.3, z0: z - 0.3, z1: z + 0.3 }); });
   for (let i = 0; i < 34; i++) { const a = R(0, 6.28), r = R(16, 60), x = 18 + Math.cos(a) * r * 1.2, z = Math.sin(a) * r;
     if (x > FIELD.x0 - 3 && x < FIELD.x1 + 3 && z > FIELD.z0 - 3 && z < FIELD.z1 + 3) continue; if (x > -8 && x < 14 && Math.abs(z) < 13) continue;
     place(scene, ["shrub_01", "shrub_02", "shrub_03", "shrub_04"][i % 4], { pos: [x, terrainH(x, z), z], height: R(0.7, 1.9), rotY: R(0, 6) }); }
-  [[-7, 9], [11, -10], [56, 6], [12, 15], [57, -22]].forEach(([x, z], i) => place(scene, i % 2 ? "boulder_01" : "tree_stump_01", { pos: [x, terrainH(x, z) - 0.05, z], size: i % 2 ? 1.1 : 0.7, rotY: R(0, 6) }));
+  [[-7, 9], [11, -10], [56, 6], [12, 15], [57, -22]].forEach(([x, z], i) => place(scene, i % 2 ? "boulder_01" : "tree_stump_01", { pos: [x, terrainH(x, z) - 0.05, z], size: i % 2 ? 1.1 : 0.7, rotY: R(0, 6), onLoad: m => house.props.addSolid(m) }));
   // field boundary pegs, weathered paint
   const pegM = new THREE.MeshStandardMaterial({ color: 0xd9d2c0, roughness: 0.8 }), pegTop = new THREE.MeshStandardMaterial({ color: 0xc0392b, roughness: 0.7 });
   [[FIELD.x0, FIELD.z0], [FIELD.x1, FIELD.z0], [FIELD.x0, FIELD.z1], [FIELD.x1, FIELD.z1]].forEach(([x, z]) => { const p = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.7, 0.06), pegM); p.position.set(x, terrainH(x, z) + 0.3, z); p.castShadow = true; scene.add(p);
@@ -107,7 +107,7 @@ export function mount(el, opts = {}) {
   const cam = { yaw: farmer.yaw + Math.PI, pitch: 0.3, dist: 4.4, cur: new THREE.Vector3(), look: new THREE.Vector3(), override: null };
   const keys = {};
   const LAY = buildLayout({ scene, audio, mistake: (a, b) => mistake(a, b), complete: (a, b) => complete(a, b), logBook: t => logBook(t), toast: (a, b, c) => toast(a, b, c), renderNB: () => renderNB(),
-    hasTape: () => house.items.tape.taken, task: id => !!S.task[id], setTimeScale: k => { S.timeScale = k; } });
+    hasTape: () => house.items.tape.taken, tapeWhere: () => house.items.tape.where, solids: house.solids, task: id => !!S.task[id], setTimeScale: k => { S.timeScale = k; } });
   function logBook(t) { const hh = Math.floor(S.clock / 60), mm = Math.floor(S.clock % 60); S.log.push((hh < 10 ? "0" : "") + hh + ":" + (mm < 10 ? "0" : "") + mm + "  " + t); }
   function toast(title, body, kind = "") { const tt = $(".ts-toast"); tt.className = "ts-toast show " + kind; tt.querySelector("b").textContent = title; tt.querySelector("span").textContent = body;
     clearTimeout(toast.h); toast.h = setTimeout(() => tt.classList.remove("show"), kind === "good" ? 3800 : 7000); }
@@ -119,7 +119,7 @@ export function mount(el, opts = {}) {
     const first = TASKS.findIndex(t => !S.task[t.id]);
     $(".ts-nb-stages").innerHTML = TASKS.map((t, i) => `<span class="${S.task[t.id] ? "done" : i === first ? "now" : ""}"></span>`).join("");
     $(".ts-nb-body").innerHTML = `<div class="ts-ctx">${S.task.harrow ? "Field C is ploughed and harrowed. Now lay out the variety trial: choose the design, fetch the layout kit, then measure, peg, string and label the plots. Walk to each glowing or red-and-white marker and press E." : "You are the trial officer at the BreedLab research station. Before Field C can be laid out, get ready in the farmhouse, check the seed cold room, then plough and harrow the field. Click the scene, then use the keys below."}</div>` + LAY.card() +
-      TASKS.map((t, i) => `<div class="ts-sub ${S.task[t.id] ? "done" : i === first ? "now" : ""}"><span class="k"><span>${i + 1}</span></span><div>${esc(t.t)}${t.id === "plough" && S.coverage[0] > 0.01 ? ` <b>${Math.round(S.coverage[0] * 100)}%</b>` : ""}${t.id === "harrow" && S.coverage[1] > 0.01 ? ` <b>${Math.round(S.coverage[1] * 100)}%</b>` : ""}</div></div>`).join("") +
+      TASKS.map((t, i) => `<div class="ts-sub ${S.task[t.id] ? "done" : i === first ? "now" : ""}"><span class="k"><span>${i + 1}</span></span><div>${esc(t.t)}${i === first && S.hint && S.hint.where ? `<div class="rs-where"><b>Where:</b> ${esc(S.hint.where)}</div>` : ""}${t.id === "plough" && S.coverage[0] > 0.01 ? ` <b>${Math.round(S.coverage[0] * 100)}%</b>` : ""}${t.id === "harrow" && S.coverage[1] > 0.01 ? ` <b>${Math.round(S.coverage[1] * 100)}%</b>` : ""}</div></div>`).join("") +
       `<div class="ts-card"><b>Kit</b><p>${["boots", "gloves", "hat", "tape", "book"].filter(k => farmer.ppe[k] || (k === "book" && house.items.book.taken) || (k === "tape" && house.items.tape.taken)).map(k => ({ boots: "Rubber boots (worn)", gloves: "Work gloves (worn)", hat: "Sun hat (worn)", tape: "Measuring tape", book: "Field book" })[k]).join(", ") || "Nothing yet."}</p></div>` +
       `<div class="ts-card"><b>Cold room</b><p>${house.cold.power ? `Reading ${house.cold.T.toFixed(1)} °C and ${Math.round(house.cold.RH)}% RH. Set to ${house.cold.setT} °C and ${house.cold.setRH}% RH.` : "The controller is switched off."}</p></div>`;
     const done = TASKS.every(t => S.task[t.id]);
@@ -167,7 +167,7 @@ export function mount(el, opts = {}) {
     return { v: 1, at: Date.now(), task: S.task, log: S.log, notes: S.notes, mistakes: S.mistakes, clock: S.clock, P: pp, ppe: Object.keys(farmer.ppe),
       items: Object.keys(house.items).filter(k => house.items[k].taken), doors: Object.fromEntries(Object.entries(house.doors).map(([k, d]) => [k, d.target])),
       lights: Object.fromEntries(Object.entries(house.rooms).map(([k, r]) => [k, !!r.on])), cold: { power: c.power, setT: c.setT, setRH: c.setRH, T: c.T, RH: c.RH },
-      tractor: { x: st.x, z: st.z, yaw: st.yaw, hours: st.hours, fuel: st.fuel, impl: tractor.current.name }, mask: G.dump(), lay: LAY.save() }; }
+      tractor: { x: st.x, z: st.z, yaw: st.yaw, hours: st.hours, fuel: st.fuel, impl: tractor.current.name }, mask: G.dump(), lay: LAY.save(), moved: house.props.dump() }; }
   function saveGame() { if (!S.started || opts.capture) return; try { localStorage.setItem(SAVE_KEY, JSON.stringify(snapshot())); S.savedAt = Date.now(); } catch (e) {} }
   function applySave(o) {
     Object.assign(S, { task: o.task || {}, log: o.log || [], notes: o.notes || [], mistakes: o.mistakes || 0, clock: o.clock || S.clock });
@@ -177,7 +177,7 @@ export function mount(el, opts = {}) {
     Object.entries(o.lights || {}).forEach(([k, v]) => { const r = house.rooms[k]; if (r) r.on = v; });
     Object.assign(house.cold, o.cold || {});
     if (o.tractor) { const st = tractor.state; Object.assign(st, { x: o.tractor.x, z: o.tractor.z, yaw: o.tractor.yaw, hours: o.tractor.hours, fuel: o.tractor.fuel }); if (o.tractor.impl !== tractor.current.name) tractor.swap(); }
-    if (o.mask) G.load(o.mask); LAY.restore(o.lay);
+    if (o.mask) G.load(o.mask); LAY.restore(o.lay); house.props.load(o.moved);
     if (o.P) api.teleport(o.P.x, o.P.z, o.P.yaw);
     S.coverage = [G.coverage(0), G.coverage(1)]; renderNB(); }
   function openStart() { const sv = loadSave();
@@ -221,7 +221,7 @@ export function mount(el, opts = {}) {
       tractor.parked.g.position.distanceTo(tractor.group.localToWorld(tractor.hitchLocal.clone())) < 4.5, label: () => "Hitch the " + tractor.parked.name + " (leave the " + tractor.current.name + " here)",
       act: () => { tractor.swap(); farmer.doReach(); audio.thud(0.8); logBook("Hitched the " + tractor.current.name + "."); toast("Hitched", "The " + tractor.current.name + " is on the three-point hitch. Climb on and lower it in the field.", "good"); } },
   ];
-  function mount() { if (!farmer.ppe.boots || !farmer.ppe.gloves) { mistake("Boots and gloves first", "Station rule: boots and gloves on before you operate machinery. They are on the shelf in the tool store."); return; }
+  function mount() { if (S.carry) { toast("Hands full", "Put down the " + S.carry.label + " first (E)."); return; } if (!farmer.ppe.boots || !farmer.ppe.gloves) { mistake("Boots and gloves first", "Station rule: boots and gloves on before you operate machinery. They are on the shelf in the tool store."); return; }
     S.mode = "climb"; S.climbT = 0; farmer.vel = 0; audio.step("concrete"); }
   function dismount() { const st = tractor.state; if (st.v > 0.2) return;
     if (st.liftTarget === 1 && !st.running) {} else if (st.liftTarget === 1) mistake("Implement left raised", "Lower the implement to the ground before you leave the seat, so it cannot drop on anyone. Then switch off the engine.");
@@ -277,15 +277,30 @@ export function mount(el, opts = {}) {
     ...(S.mode === "drive" ? [{ id: "engine", label: () => tractor.state.running ? "Switch off the engine" : "Turn the key to start the engine", act: () => { const st = tractor.state;
       if (st.running) { tractor.stop(); logBook("Engine off."); } else { tractor.start(); setTimeout(() => { if (tractor.state.running) { logBook("Engine started: " + tractor.state.hours.toFixed(1) + " h on the meter."); complete("start", "Engine running. Drive to Field C."); } }, 1500); } }, pos: null }] : [])]; }
   function findNear() { if (S.mode === "drive") { const e = allInteract().find(i => i.id === "engine"); return e; } if (S.mode !== "walk") return null;
+    if (S.carry) { const fp = new THREE.Vector3(P.x, P.y + 1.1, P.z), dr = house.interact.find(i => i.door && i.at.distanceTo(fp) < i.r);
+      return dr ? { ...dr, pos: dr.at } : { id: "putdown", label: () => "Put down the " + S.carry.label + " (face a clear spot)", act: putDown }; }
     const fp = new THREE.Vector3(P.x, P.y + 1.1, P.z), fw = new THREE.Vector3(Math.sin(farmer.yaw), 0, Math.cos(farmer.yaw)); let best = null, bd = 1e9;
     for (const i of allInteract()) { if (!i.pos) continue; const d = i.pos.distanceTo(fp); if (d > i.r) continue; const dir = i.pos.clone().sub(fp).setY(0).normalize(); const facing = dir.dot(fw);
       const room = house.roomAt(P.x, P.z); if (i.inside && room !== i.inside) continue; if (!i.inside && room && i.id.startsWith("door:")) {}  // doors usable from both sides
-      const score = d - facing * 0.6; if (score < bd) { bd = score; best = i; } }
+      const score = d - facing * 0.6 + (i.low ? 0.9 : 0); if (score < bd) { bd = score; best = i; } }
     return best; }
   function useNearest() { const i = near.cur; if (!i) return; audio.unlock();
+    if (i.id.startsWith("move:")) { if (i.inside === "store" && house.rooms.store.level < 0.5) { toast("Too dark", "Switch on the store light before you move the stock."); return; } pickUp(i.id.slice(5)); renderNB(); return; }
+    if (i.id === "putdown") { i.act(); return; }
     if (i.id.startsWith("item:") && house.rooms.store.level < 0.5 && i.inside === "store") { mistake("Too dark to see the labels", "Switch on the store light first. In the dark you can pick the wrong tool or trip over the stock."); return; }
     if (i.id === "switch:store" && !house.rooms.store.on) setTimeout(() => { if (house.rooms.store.on) complete("light", "Store light on."); }, 50);
     farmer.doReach(); i.act(); renderNB(); }
+
+  // ---- picking up, carrying and putting down loose items
+  function pickUp(id) { const it = house.props.lift(id); if (!it) return; S.carry = it; it.rel = it.obj.rotation.y - farmer.yaw; farmer.carry = it.push ? "push" : "hold"; farmer.oneShot = null; audio.pickup && audio.pickup(); }
+  function carryPos() { const it = S.carry, fw = [Math.sin(farmer.yaw), Math.cos(farmer.yaw)], d = it.push ? 0.4 + it.half : 0.14 + it.half * 0.8;
+    return [P.x + fw[0] * d, P.z + fw[1] * d]; }
+  function keepClear() { return Object.values(house.doors).map(d => ({ x0: FH.x1 - 1.2, x1: FH.x1 + 0.9, z0: d.zA - 0.15, z1: d.zB + 0.15 })); }
+  function putDown() { const it = S.carry; if (!it) return; const [x, z] = carryPos(); it.obj.position.x = x; it.obj.position.z = z;
+    const why = house.props.drop(it, floorAt(x, z), keepClear()); if (why) { toast("Can't put it here", why); return; }
+    S.carry = null; farmer.carry = null; audio.thud && audio.thud(0.25); saveGame(); }
+  function carryTick() { const it = S.carry; if (!it) return; const [x, z] = carryPos(); const o = it.obj;
+    o.position.set(x, (it.push ? floorAt(x, z) + it.tiltLift : P.y + it.lift) + it.bottom, z); o.rotation.y = farmer.yaw + it.rel; o.rotation.z = it.tilt; }
 
   // ---- walking with collision
   const solidsFor = () => house.solids;
@@ -307,9 +322,10 @@ export function mount(el, opts = {}) {
     else if (S.walkTarget) { const dx = S.walkTarget.x - P.x, dz = S.walkTarget.z - P.z, d = Math.hypot(dx, dz); if (d < 0.25) S.walkTarget = null; else { mx = dx / d; mz = dz / d; } }
     const len = Math.hypot(mx, mz);
     // brisk jog by default (as in most third-person games), Shift to sprint; outdoors only, a walk inside the farmhouse
-    const indoor = !!house.roomAt(P.x, P.z), target = !len ? 0 : indoor ? 1.6 : keys.shift ? 6.0 : 3.4; farmer.vel += (target - farmer.vel) * Math.min(1, dt * 10);
+    const indoor = !!house.roomAt(P.x, P.z), target = !len ? 0 : S.carry ? 1.3 : indoor ? 1.6 : keys.shift ? 6.0 : 3.4; farmer.vel += (target - farmer.vel) * Math.min(1, dt * 10);
     if (len) { const want = Math.atan2(mx, mz); let d = want - farmer.yaw; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI; farmer.yaw += d * Math.min(1, dt * 14);
-      [P.x, P.z] = collide(P.x + mx / len * farmer.vel * dt, P.z + mz / len * farmer.vel * dt); }
+      const nx = P.x + mx / len * farmer.vel * dt, nz = P.z + mz / len * farmer.vel * dt; [P.x, P.z] = collide(nx, nz);
+      if (S.carry) { const d = 0.3 + S.carry.half, cx = P.x + Math.sin(farmer.yaw) * d, cz = P.z + Math.cos(farmer.yaw) * d, [ax, az] = collide(cx, cz); P.x += ax - cx; P.z += az - cz; } }
     const fy = floorAt(P.x, P.z); P.y += (fy - P.y) * Math.min(1, dt * 12);
     farmer.root.position.set(P.x, P.y, P.z);
     const prev = stepPhase; stepPhase = farmer.phase % Math.PI; if (farmer.vel > 0.3 && stepPhase < prev) audio.step(house.roomAt(P.x, P.z) || P.y > 0.1 ? "concrete" : (P.x > FIELD.x0 && P.x < FIELD.x1 && P.z > FIELD.z0 && P.z < FIELD.z1) ? "soil" : "grass");
@@ -342,6 +358,57 @@ export function mount(el, opts = {}) {
     const c = S.mode === "walk" ? new THREE.Vector3(P.x, 0, P.z) : tractor.group.position; sun.target.position.set(c.x, 0, c.z); sun.position.copy(sun.target.position).addScaledVector(sunDir, 120);
   }
 
+  // ---- hints: for the next task, a "where" line in the sidebar and a glowing marker on each thing to use
+  const V3 = (x, y, z) => new THREE.Vector3(x, y, z), Fl = FH.floor;
+  const doorAt = id => { const d = house.doors[id]; return { pos: V3(FH.x1 + 0.12, Fl + 1.45, (d.zA + d.zB) / 2) }; };
+  const step = () => ({ pos: tractor.group.localToWorld(tractor.stepLocal.clone()).add(V3(0, 1.6, 0)) });
+  function storeFirst(h) { // anything in the tool store needs the door open and the light on
+    if (house.doors.store.target === 0 && house.roomAt(P.x, P.z) !== "store") return { where: "First open the tool store: the blue metal door on the veranda. " + h.where, at: [doorAt("store"), ...h.at] };
+    if (!house.rooms.store.on) return { where: "Switch on the store light first: the switch is on the wall just inside the door. " + h.where, at: [{ pos: V3(FH.x1 - 0.12, Fl + 1.45, -3.25) }, ...h.at] };
+    return h; }
+  function driveHint(name, pct) { const st = tractor.state, inField = st.x > FIELD.x0 && st.x < FIELD.x1 && st.z > FIELD.z0 && st.z < FIELD.z1;
+    if (S.mode === "walk") return { where: "Walk to the tractor and press E at its left-hand step to climb on.", at: [step()] };
+    if (!st.running) return { where: "Press E to turn the key and start the engine.", at: [] };
+    if (!inField) return { where: "Drive to Field C, the bare field east of the farmhouse: W to go, A and D to steer. The marker shows the way in.", at: [{ pos: V3(FIELD.x0 + 3, terrainH(FIELD.x0 + 3, Math.max(FIELD.z0 + 3, Math.min(FIELD.z1 - 3, st.z))) + 1.2, Math.max(FIELD.z0 + 3, Math.min(FIELD.z1 - 3, st.z))) }] };
+    if (st.liftTarget === 1) return { where: "You are in the field. Press L to lower the " + name + ".", at: [] };
+    return { where: "Drive up and down the field in straight passes, each beside the last (" + pct + "% done). Or press the button below to let the operator drive.", at: [] }; }
+  function hintFor(id) { const it = house.items, c = house.cold;
+    if (id === "design") return { where: "Answer the three questions on the field card and press Confirm.", at: [] };
+    if (id === "store") return { where: "Walk to the farmhouse. The tool store is the blue metal door at the end of the veranda nearest the water tank. Stand by it and press E.", at: [doorAt("store")] };
+    if (id === "light") return { where: "The light switch is on the wall just inside the store door, on the left as you go in. Stand by it and press E.", at: [{ pos: V3(FH.x1 - 0.12, Fl + 1.45, -3.25) }] };
+    if (id === "ppe") { const miss = ["boots", "gloves", "hat"].filter(k => !farmer.ppe[k]);
+      return storeFirst({ where: miss.map(k => it[k].where).join(" ") + " Stand close to each and press E.", at: miss.map(k => ({ pos: V3(0, 0.35, 0).add(house.interact.find(i => i.id === "item:" + k).at), obj: it[k].model })) }); }
+    if (id === "book") { const b = { pos: V3(-2.0, Fl + 1.15, 0.35), obj: it.book.model };
+      return house.doors.office.target === 0 && house.roomAt(P.x, P.z) !== "office" ? { where: "Open the office: the wooden door in the middle of the veranda (E). " + it.book.where, at: [doorAt("office"), b] } : { where: it.book.where + " Stand at the desk and press E.", at: [b] }; }
+    if (id === "cold") { const ok = c.power && c.setT === 5 && c.setRH <= 40, th = { pos: V3(FH.x1 + 0.15, Fl + 1.75, house.doors.cold.zB + 0.45) };
+      if (!ok) return { where: "Cold-room controller: the grey box on the veranda wall, just right of the white cold-room door. Press E, set 5 °C and 40% RH with the − and + buttons, switch it On and press Done.", at: [th] };
+      return { where: "Settings are right. Now close the white cold-room door: stand by it and press E.", at: [doorAt("cold")] }; }
+    if (id === "start") { if (!farmer.ppe.boots || !farmer.ppe.gloves) return hintFor("ppe");
+      return S.mode === "walk" ? { where: "The tractor is parked beside the farmhouse. Walk to its left-hand step and press E to climb on, then press E again to start the engine.", at: [step()] } : { where: "Press E to turn the key and start the engine.", at: [] }; }
+    if (id === "plough") return driveHint("plough", Math.round(S.coverage[0] * 100));
+    if (id === "harrow") { if (tractor.current.name !== "disc harrow") { const hp = tractor.parked.g.position;
+        if (S.mode === "walk") { const near = tractor.parked.g.position.distanceTo(tractor.group.localToWorld(tractor.hitchLocal.clone())) < 4.5;
+          return near ? { where: "Press E at the back of the tractor to swap the plough for the disc harrow.", at: [{ pos: tractor.group.localToWorld(tractor.hitchLocal.clone()).add(V3(0, 1.4, 0)) }] }
+            : { where: "Climb back on the tractor (E at the step) and drive to the disc harrow parked by the field's south-west corner.", at: [step(), { pos: hp.clone().add(V3(0, 1.6, 0)) }] }; }
+        return { where: "Drive to the disc harrow (marker) by the field's south-west corner. Stop with the back of the tractor close to it, press F to climb down, then press E at the hitch.", at: [{ pos: hp.clone().add(V3(0, 1.6, 0)) }] }; }
+      return driveHint("disc harrow", Math.round(S.coverage[1] * 100)); }
+    const h = LAY.hint(id); if (h && id === "kit" && !it.tape.taken) h.at.unshift({ pos: house.interact.find(i => i.id === "item:tape").at.clone().add(V3(0, 0.35, 0)), obj: it.tape.model });
+    if (h && h.store) return storeFirst(h); return h; }
+  // pulsing yellow pointer above each target, drawn on top so it shows through shelves and walls
+  const pinTex = canvasTex(128, 160, (c) => { const g2 = c.createRadialGradient(64, 60, 4, 64, 60, 60); g2.addColorStop(0, "rgba(255,230,120,0.95)"); g2.addColorStop(1, "rgba(255,200,60,0)"); c.fillStyle = g2; c.fillRect(0, 0, 128, 128);
+    c.beginPath(); c.moveTo(30, 52); c.lineTo(98, 52); c.lineTo(64, 150); c.closePath(); c.fillStyle = "#ffcf3a"; c.fill(); c.lineWidth = 7; c.strokeStyle = "#5a3d00"; c.stroke(); });
+  const pins = Array.from({ length: 6 }, () => { const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: pinTex, depthTest: false, depthWrite: false, transparent: true, toneMapped: false })); sp.renderOrder = 999; sp.visible = false; scene.add(sp); return sp; });
+  const glowing = new Set(); let hintT = 0;
+  function glow(obj, k) { obj.traverse(o => { if (!o.isMesh) return; if (!o.userData.hlOwn) { o.material = Array.isArray(o.material) ? o.material.map(m => m.clone()) : o.material.clone(); o.userData.hlOwn = true; }
+    (Array.isArray(o.material) ? o.material : [o.material]).forEach(m => { if (!m.emissive) return; if (!o.userData.em0) o.userData.em0 = m.emissive.clone(); if (k) m.emissive.setRGB(1.0 * k, 0.72 * k, 0.2 * k); else m.emissive.copy(o.userData.em0); }); }); }
+  function hintTick(dt) { hintT += dt; const first = TASKS.find(t => !S.task[t.id]);
+    const before = S.hint && S.hint.where; S.hint = first && S.started !== false ? hintFor(first.id) : null; if ((S.hint && S.hint.where) !== before) renderNB();
+    const at = (S.hint && !$(".rs-over").classList.contains("show")) ? S.hint.at || [] : [], pulse = 0.5 + 0.5 * Math.sin(hintT * 5);
+    pins.forEach((sp, i) => { const a = at[i]; sp.visible = !!a; if (!a) return; const d = camera.position.distanceTo(a.pos), s = Math.max(0.16, Math.min(1.6, d * 0.045));
+      sp.position.copy(a.pos).add(V3(0, s * 0.6 + 0.06 * Math.sin(hintT * 4), 0)); sp.scale.set(s, s * 1.25, 1); sp.material.opacity = 0.75 + 0.25 * pulse; });
+    const now = new Set(at.filter(a => a.obj).map(a => a.obj)); glowing.forEach(o => { if (!now.has(o)) { glow(o, 0); glowing.delete(o); } });
+    now.forEach(o => { glowing.add(o); glow(o, 0.18 + 0.3 * pulse); }); }
+
   // ---- loop
   const clock = new THREE.Clock(); let fixedDt = null, covT = 0, nbT = 0;
   const windV = new THREE.Vector3(0.9, 0, 0.5);
@@ -359,7 +426,7 @@ export function mount(el, opts = {}) {
       if (S.coverage[0] >= 0.7) complete("plough", "Field C ploughed (" + Math.round(S.coverage[0] * 100) + "%).");
       if (S.coverage[1] >= 0.7) complete("harrow", "Field C harrowed (" + Math.round(S.coverage[1] * 100) + "%). Ready for layout.");
       nbT++; if (nbT % 3 === 0) renderNB(); if (nbT % 20 === 0) saveGame(); }
-    LAY.tick(dt0, P);
+    LAY.tick(dt0, P); carryTick(); hintTick(dt0);
     near.cur = findNear();
     const pr = $(".rs-prompt"); if (near.cur && !$(".rs-over").classList.contains("show")) { pr.innerHTML = `<kbd>E</kbd> ${esc(near.cur.label())}${S.mode === "drive" ? ` &nbsp; <kbd>L</kbd> ${st.liftTarget ? "Lower the " : "Raise the "}${esc(tractor.current.name)} &nbsp; <kbd>F</kbd> Climb down` : ""}`; pr.classList.add("show"); } else pr.classList.remove("show");
     $(".rs-keys").textContent = ctrlHelp();

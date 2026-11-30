@@ -111,6 +111,22 @@ for o in bpy.data.objects:
         if m.type == "MASK":
             bpy.ops.object.select_all(action="DESELECT"); o.select_set(True); bpy.ops.object.modifier_apply(modifier=m.name)
 for pb in tgt.pose.bones: pb.matrix_basis = Matrix.Identity(4)
+# hide skin that sits under the shirt and trousers so it cannot poke through when he moves:
+# a body vertex is covered if a ray along its normal meets the cloth within a few centimetres
+import bmesh
+from mathutils.bvhtree import BVHTree
+body = bpy.data.objects["Human"]
+covers = [o for o in bpy.data.objects if o.type == "MESH" and ("polo_shirt" in o.name or "wool_pants" in o.name)]
+trees = [BVHTree.FromObject(o, bpy.context.evaluated_depsgraph_get(), deform=False) for o in covers]
+bm = bmesh.new(); bm.from_mesh(body.data); bm.verts.ensure_lookup_table(); bm.normal_update()
+gone = [v for v in bm.verts if any(t.ray_cast(v.co - v.normal * 0.002, v.normal, 0.06)[0] is not None for t in trees)]
+print("COVERED SKIN VERTS", len(gone), "of", len(bm.verts))
+bmesh.ops.delete(bm, geom=gone, context="VERTS"); bm.to_mesh(body.data); bm.free()
+# the trouser waistband under the shirt can show through its hem: drop the part the shirt covers
+pants = next(o for o in bpy.data.objects if o.type == "MESH" and "wool_pants" in o.name); shirt_tree = trees[[i for i, o in enumerate(covers) if "polo_shirt" in o.name][0]]
+bm = bmesh.new(); bm.from_mesh(pants.data); bm.normal_update()
+gone = [v for v in bm.verts if shirt_tree.ray_cast(v.co, v.normal, 0.05)[0] is not None and shirt_tree.ray_cast(v.co, -v.normal, 0.3)[0] is None and v.co.z > 0.9]
+print("PANTS UNDER SHIRT", len(gone)); bmesh.ops.delete(bm, geom=gone, context="VERTS"); bm.to_mesh(pants.data); bm.free()
 bpy.ops.wm.save_as_mainfile(filepath=OUT.replace(".glb", ".blend"))
 bpy.ops.object.select_all(action="SELECT")
 bpy.ops.export_scene.gltf(filepath=OUT, export_format="GLB", export_animations=True, export_animation_mode="NLA_TRACKS", export_def_bones=True,

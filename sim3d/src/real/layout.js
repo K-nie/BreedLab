@@ -64,10 +64,10 @@ export function buildLayout(ctx) {
   // ---------------------------------------------------------------- the layout kit in the store (on the back shelf and against the wall)
   const F = 0.25, kitGroup = new THREE.Group(); scene.add(kitGroup);
   const kit = {
-    pegs: { label: "bundle of pegs and the mallet", pos: [-0.75, F + 0.58, -5.5] },
-    reel: { label: "string reel", pos: [-1.55, F + 0.58, -5.5] },
-    tin: { label: "ticket tin", pos: [-1.15, F + 1.4, -5.5] },
-    stakes: { label: "bundle of plot stakes", pos: [0.95, F + 0.05, -5.65] },
+    pegs: { label: "bundle of pegs and the mallet", pos: [-0.75, F + 0.58, -5.5], where: "Pegs and mallet: lower-middle shelf of the far unit on the right wall of the tool store." },
+    reel: { label: "string reel", pos: [-1.55, F + 0.58, -5.5], where: "String reel (blue): same shelf as the pegs, at its far end." },
+    tin: { label: "ticket tin", pos: [-1.15, F + 1.4, -5.5], where: "Ticket tin: top shelf of the far unit on the right wall." },
+    stakes: { label: "bundle of plot stakes", pos: [0.95, F + 0.05, -5.65], where: "Plot stakes: leaning against the right wall, between the bag shelf and the tool rack." },
   };
   { const k = kit.pegs, g = new THREE.Group(); g.position.set(...k.pos); kitGroup.add(g);
     for (let i = 0; i < 9; i++) { const m = mesh(new THREE.BoxGeometry(0.035, 0.42, 0.035), wood, (i % 3) * 0.04 - 0.04, 0.05, Math.floor(i / 3) * 0.04 - 0.04, g); m.rotation.z = Math.PI / 2; }
@@ -184,7 +184,7 @@ export function buildLayout(ctx) {
   // ---------------------------------------------------------------- per-frame
   const tmp = new THREE.Vector3();
   function tick(dt, P) {
-    if (ctx.task("harrow") && !crate.visible) { crate.visible = tin.visible = true; }
+    if (ctx.task("harrow") && !crate.visible) { crate.visible = tin.visible = true; ctx.solids && ctx.solids.push({ x0: tinAt.x - 0.28, x1: tinAt.x + 0.28, z0: tinAt.z - 0.23, z1: tinAt.z + 0.23 }); }
     // tape or string follows the researcher while held
     if ((S.base === 1 || S.stringA) && P) { if (holdLine) { G.remove(holdLine); holdLine.geometry.dispose(); }
       let a; if (S.base === 1) a = FL.clone().setY(Y(FL.x, FL.z) + 0.05); else { const s = sidePegs.find(k => k.id === S.stringA); a = new THREE.Vector3(s.x, Y(s.x, s.z) + 0.2, s.z); }
@@ -198,6 +198,23 @@ export function buildLayout(ctx) {
     if (S.auto && p) { S.autoT += dt; if (S.autoT > 0.18) { S.autoT = 0; S.ticket = S.hats[p.r][p.c]; placeStake(p); } } else if (S.auto) S.auto = false;
     if (hl) hl.material.opacity = 0.35 + 0.25 * Math.sin(performance.now() / 250);
   }
+
+  // ---------------------------------------------------------------- hints: where to go next (sidebar line and markers)
+  function hint(id) { const V = (x, z, y = 0.9) => new THREE.Vector3(x, Y(x, z) + y, z);
+    if (id === "kit") { const miss = Object.keys(kit).filter(k => !S.kit[k]); const L = miss.map(k => ({ pos: new THREE.Vector3(...kit[k].pos).add(new THREE.Vector3(0, 0.2, 0)), obj: kit[k].g }));
+      return { where: (ctx.hasTape() ? "" : ctx.tapeWhere() + " ") + miss.map(k => kit[k].where).join(" ") + " Switch the store light on, stand close and press E.", at: L, store: true }; }
+    if (id === "base") return S.base === 1 ? { where: "Holding the tape: walk along the front edge to the red-and-white pole at the front-right corner and press E.", at: [{ pos: V(FR.x, FR.z, 2.2) }] }
+      : { where: "Walk to the red-and-white pole at the front-left corner of Field C (the downhill, stream side) and press E to hook the tape.", at: [{ pos: V(FL.x, FL.z, 2.2) }] };
+    if (id === "square") return { where: "Three orange flags stand 4 m up the left edge. Press E at a flag to read the diagonal from the 3 m mark; 5.00 m means square. Tip: it is the middle flag.", at: SQ.map(o => ({ pos: V(o.x, o.z, 0.75) })) };
+    if (id === "pegs") return S.pegT >= 0 ? { where: "Pegging is under way. Wait a few seconds.", at: [] } : { where: "Stand at the squared front-left corner (the marker) and press E to peg every plot corner.", at: [{ pos: V(X0 + 0.5, ZF - 0.5, 0.8) }] };
+    if (id === "strings") { const na = Array.from({ length: (S.reps || 4) - 1 }, (_, k) => k + 1).find(k => !S.strings.includes(k)); if (!na) return null;
+      const L = sidePegs.find(k => k.id === "L" + na), R = sidePegs.find(k => k.id === "R" + na); if (!L) return null;
+      return S.stringA ? { where: "String tied. Walk across to the blue peg at the right end of the same alley and press E. Keep the string across the slope.", at: [{ pos: V(R.x, R.z, 0.9) }] }
+        : { where: "Walk to the blue peg at the left end of alley " + na + " (left of the plots) and press E to tie the string.", at: [{ pos: V(L.x, L.z, 0.9) }] }; }
+    if (id === "label") { const p = nextPlot(); if (!p) return null;
+      return S.ticket ? { where: "Ticket " + S.ticket + ": push its stake into the glowing plot " + p.no + " (stand at its front-left corner and press E).", at: [{ pos: V(p.x0 + 0.5, p.z1 - 0.3, 0.8) }] }
+        : { where: "Ticket tin: on the wooden crate just outside the front-left corner of the field. Press E to draw a ticket." + (Object.keys(S.labels).length >= NC ? " Or use the button below to let the technician label the rest." : ""), at: [{ pos: V(tinAt.x, tinAt.z, 0.75), obj: tin }] }; }
+    return null; }
 
   // ---------------------------------------------------------------- sidebar content
   function card() {
@@ -220,5 +237,5 @@ export function buildLayout(ctx) {
     if (o.pegsDone) { S.task_pegs = true; buildCornerPegs(1e6); buildSidePegs(); }
     (o.strings || []).forEach(na => { S.strings.push(na); const z = grid().alleys[na - 1]; line(new THREE.Vector3(X0 - 1.2, Y(X0 - 1.2, z) + 0.2, z), new THREE.Vector3(X0 + WIDTH + 1.2, Y(X0 + WIDTH + 1.2, z) + 0.2, z), twine, 0.004); });
     const g = grid(); Object.keys(o.labels || {}).forEach(i => { S.labels[i] = o.labels[i]; stake(g.plots[+i], o.labels[i]); }); }
-  return { S, save, restore, interact, tick, card, foot, bind, grid, chooseDesign, pickKit, autoLabel, X0, ZF, WIDTH };
+  return { S, save, restore, interact, tick, card, foot, bind, grid, chooseDesign, pickKit, autoLabel, hint, X0, ZF, WIDTH };
 }

@@ -14,6 +14,7 @@ export function buildHuman(scene, onReady) {
   const root = new THREE.Group(); root.name = "researcher"; scene.add(root);
   const f = { root, yaw: 0, vel: 0, phase: 0, sit: 0, ppe: {}, ready: false, lookDown: 0, oneShot: null };
   let mixer = null, actions = {}, bones = {}, hatHolder = null, current = "idle", wheel = { k: 0, steer: 0 };
+  const gear = { boots: [], gloves: [], shoes: [] };   // meshes that change with the safety gear he has put on
   const shirtTint = new THREE.Color(0x8fa8c2), trouserTint = new THREE.Color(0x8c9878);
   new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(ASSET_ROOT.url + "models/researcher.glb").then(g => {
     const m = g.scene; m.traverse(o => { if (o.isBone) bones[o.name] = o;
@@ -23,22 +24,29 @@ export function buildHuman(scene, onReady) {
         if (n.includes("wool_pants")) o.material.color.copy(trouserTint);   // olive work trousers
         // the exporter marks every MakeHuman material as blended; only the hair cards need alpha, and they use a cut-out
         o.material.transparent = false; o.material.depthWrite = true; o.material.side = THREE.FrontSide;
+        if (n.includes("polo") || n.includes("wool_pants")) o.material.side = THREE.DoubleSide;   // no see-through gaps at hems and cuffs
         if (n.includes("eyelash") || n.includes("eyebrow") || n.includes("afro")) { o.material.alphaTest = 0.45; o.material.side = THREE.DoubleSide; }
-        if (n.includes("boots")) o.userData.boots = true; } });
+        if (n.includes("boots")) gear.boots.push(o);
+        if (n.includes("gloves")) { gear.gloves.push(o); o.material.color.setHex(0xd8c49a); }   // tan leather work gloves
+        if (n.includes("shoes")) gear.shoes.push(o); } });
     root.add(m);
     mixer = new THREE.AnimationMixer(m);
     for (const c of g.animations) { const a = mixer.clipAction(c); a.enabled = true; a.setEffectiveWeight(0); a.play(); actions[c.name] = a; }
     for (const id of ["pickup", "interact", "sit_enter"]) if (actions[id]) { actions[id].setLoop(THREE.LoopOnce, 1); actions[id].clampWhenFinished = true; actions[id].stop(); }
     actions.idle && actions.idle.setEffectiveWeight(1);
     hatHolder = new THREE.Group(); (bones.head || m).add(hatHolder);
-    f.ready = true; if (f.ppe.hat) addHat(); onReady && onReady(f);
+    f.ready = true; showGear(); onReady && onReady(f);
   });
   function addHat() { if (!hatHolder || hatHolder.children.length) return;
     model("fishermans_hat").then(h => { const b = new THREE.Box3().setFromObject(h), s = new THREE.Vector3(); b.getSize(s); const k = 0.33 / Math.max(s.x, s.z);
       h.scale.setScalar(k); const b2 = new THREE.Box3().setFromObject(h), c = new THREE.Vector3(); b2.getCenter(c);
       // the head bone points up its own +y; sit the hat on the crown
       h.position.set(-c.x, 0.09 - b2.min.y, -c.z + 0.01); hatHolder.add(h); }); }
-  f.wear = id => { f.ppe[id] = true; if (id === "hat") addHat(); };   // boots and gloves are part of the outfit model
+  // he starts in ordinary shoes, bare hands and no hat; each item shows only once he has picked it up
+  function showGear() { for (const o of gear.boots) o.visible = !!f.ppe.boots; for (const o of gear.shoes) o.visible = !f.ppe.boots;
+    for (const o of gear.gloves) o.visible = !!f.ppe.gloves; if (f.ppe.hat) addHat(); else if (hatHolder) hatHolder.clear(); }
+  f.wear = id => { f.ppe[id] = true; showGear(); };
+  f.setGear = ppe => { f.ppe = { ...(ppe || {}) }; showGear(); };
   f.doReach = () => { playOnce(Math.random() < 0.5 ? "interact" : "pickup", 0.9); };
   f.kneel = on => { f.kneeling = on; };
   function playOnce(name, speed = 1) { const a = actions[name]; if (!a) return; a.reset(); a.setEffectiveTimeScale(speed); a.setEffectiveWeight(1); a.play();
@@ -65,7 +73,18 @@ export function buildHuman(scene, onReady) {
     mixer.update(dt);
     if (f.sit > 0.5 && wheel.k > 0.5 && bones.spine_03) bones.spine_03.rotation.y += wheel.steer * 0.12;
     if (f.lookDown && bones.head) bones.head.rotation.x += f.lookDown;
+    if (f.carry && !f.oneShot) holdArms(f.carry);
   };
+  f.actions = () => actions;
+  // carrying: the legs keep walking, the arms are turned to hold the load in front (or grip the handles low down)
+  const Y = new THREE.Vector3(0, 1, 0), qa = new THREE.Quaternion(), qb = new THREE.Quaternion(), dv = new THREE.Vector3(), tv = new THREE.Vector3();
+  function aim(bone, dir) { bone.updateMatrixWorld(true); bone.getWorldQuaternion(qa); dv.copy(Y).applyQuaternion(qa);
+    qb.setFromUnitVectors(dv, dir).multiply(qa); bone.parent.getWorldQuaternion(qa); bone.quaternion.copy(qa.invert().multiply(qb)); bone.updateMatrixWorld(true); }
+  function holdArms(kind) { const fx = Math.sin(f.yaw), fz = Math.cos(f.yaw);
+    for (const [sd, sgn] of [["l", 1], ["r", -1]]) { const ua = bones["upperarm_" + sd], la = bones["lowerarm_" + sd]; if (!ua || !la) continue;
+      const ox = fz * sgn, oz = -fx * sgn;   // the arm's own side (left of the body for l)
+      if (kind === "push") { aim(ua, tv.set(fx * 0.3 + ox * 0.12, -0.95, fz * 0.3 + oz * 0.12).normalize()); aim(la, tv.set(fx * 0.55 + ox * 0.05, -0.8, fz * 0.55 + oz * 0.05).normalize()); }
+      else { aim(ua, tv.set(fx * 0.35 + ox * 0.18, -0.9, fz * 0.35 + oz * 0.18).normalize()); aim(la, tv.set(fx * 0.85 - ox * 0.42, 0.18, fz * 0.85 - oz * 0.42).normalize()); } } }
   f.setArmsWheel = (k, steer) => { wheel.k = k; wheel.steer = steer; };
   // the climbing code raises the right arm; keep a harmless stand-in
   f.arms = [{ sh: new THREE.Object3D() }, { sh: new THREE.Object3D() }]; f.legs = [];

@@ -44,3 +44,5 @@
 .rs-note { margin-top: 14px; padding: 12px 14px; border-radius: 12px; background: #fdf1e7; color: #6b3410; }
 .rs-note p { margin: 4px 0 0; font-size: 14px; }
 .rs-menu { display: grid; gap: 8px; max-width: 340px; margin: 0 auto; }
+.rs-where { margin-top: 6px; padding: 8px 10px; border-radius: 10px; background: #fff6d6; border: 1px solid #f0d27a; color: #4a3800; font-size: 13.5px; line-height: 1.4; }
+.rs-where b { color: #8a5a00; }
