@@ -1,0 +1,5 @@
+# Asset credits
+
+All models, textures and the sky image in this folder come from Poly Haven (https://polyhaven.com) and are released under CC0 (public domain). They were resized and compressed for the web. No attribution is required, but we thank the Poly Haven artists.
+
+Everything else in the 3D simulations (buildings, tractor, researcher, field, sounds) is made in code for BreedLab.

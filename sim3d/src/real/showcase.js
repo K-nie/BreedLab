@@ -1,0 +1,314 @@
+/* BreedLab realistic showcase: walk the research station, open the store, switch on lights,
+ * put on PPE, set the cold room, then plough and harrow Field C with the tractor.
+ * Desktop and laptop browsers. Copyright (c) 2026 Benjamin Narh-Madey. All rights reserved.
+ * Usage: BreedLabShowcase.mount(element, { quality: "high"|"standard", assets: "assets/" }) */
+import * as THREE from "three";
+import { EffectComposer } from "three/examples/jsm/postprocessing/EffectComposer.js";
+import { RenderPass } from "three/examples/jsm/postprocessing/RenderPass.js";
+import { GTAOPass } from "three/examples/jsm/postprocessing/GTAOPass.js";
+import { UnrealBloomPass } from "three/examples/jsm/postprocessing/UnrealBloomPass.js";
+import { OutputPass } from "three/examples/jsm/postprocessing/OutputPass.js";
+import { SMAAPass } from "three/examples/jsm/postprocessing/SMAAPass.js";
+import { ShaderPass } from "three/examples/jsm/postprocessing/ShaderPass.js";
+import { ASSET_ROOT, sky, place, onProgress, setAniso } from "./assets.js";
+import { buildGround, terrainH, FIELD, wind } from "./ground.js";
+import { buildFarmhouse, FH } from "./farmhouse.js";
+import { buildFarmer } from "./farmer.js";
+import { buildTractor } from "./tractor.js";
+import { makeAudio } from "./audio.js";
+
+const esc = s => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;");
+const TASKS = [
+  { id: "store", t: "Walk to the farmhouse and open the tool store." },
+  { id: "light", t: "Switch on the store light." },
+  { id: "ppe", t: "Put on boots, gloves and the sun hat." },
+  { id: "book", t: "Take the field book from the office desk." },
+  { id: "cold", t: "Set the cold room to 5 °C and 40% RH, then close its door." },
+  { id: "start", t: "Climb onto the tractor and start the engine." },
+  { id: "plough", t: "Lower the plough and plough Field C (70% or more)." },
+  { id: "harrow", t: "Hitch the disc harrow and harrow the ploughed land (70% or more)." },
+];
+
+export function mount(el, opts = {}) {
+  if (opts.assets) ASSET_ROOT.url = opts.assets;
+  const Q = { high: opts.quality !== "standard" };
+  el.innerHTML = `<div class="ts-root rs-root"><div class="ts-scene rs-scene"><div class="rs-load"><b>Loading the research station</b><span>0%</span><i><em></em></i></div>
+    <div class="t3-clock rs-clock"></div><div class="rs-prompt"></div><div class="rs-keys"></div><div class="ts-toast"><b></b><span></span><button class="x" aria-label="Close">×</button></div>
+    <div class="ts-overlay rs-over"><div class="ts-modal"></div></div></div>
+    <aside class="ts-nb"><div class="ts-nb-head"><small>Simulation 1, showcase</small><b>Prepare Field C</b></div><div class="ts-nb-stages"></div>
+    <div class="ts-nb-title">Today's work</div><div class="ts-nb-body"></div><div class="ts-nb-foot"></div></aside></div>`;
+  const $ = s => el.querySelector(s);
+  const sceneEl = $(".rs-scene");
+  const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: "high-performance", preserveDrawingBuffer: !!opts.capture });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, Q.high ? 2 : 1.25));
+  renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.0; renderer.outputColorSpace = THREE.SRGBColorSpace;
+  setAniso(renderer.capabilities.getMaxAnisotropy());
+  sceneEl.prepend(renderer.domElement);
+  const scene = new THREE.Scene(); scene.fog = new THREE.FogExp2(0xcfd8d6, 0.0016);
+  const camera = new THREE.PerspectiveCamera(55, 1, 0.05, 900);
+  const audio = makeAudio();
+
+  // ---- light: low morning sun from the east-north-east, sky for fill and reflections
+  const sun = new THREE.DirectionalLight(0xfff0dc, 3.4); sun.castShadow = true;
+  sun.shadow.mapSize.set(Q.high ? 4096 : 2048, Q.high ? 4096 : 2048); const sc = sun.shadow.camera; sc.left = sc.bottom = -30; sc.right = sc.top = 30; sc.near = 1; sc.far = 220;
+  sun.shadow.bias = -0.0002; sun.shadow.normalBias = 0.03; sun.shadow.radius = 3; scene.add(sun, sun.target);
+  const sunDir = new THREE.Vector3(0.62, 0.52, -0.33).normalize();
+  sky(renderer, "kloofendal_48d_partly_cloudy_puresky_2k").then(s => { if (!s) return; scene.background = s.background; scene.environment = s.env;
+    scene.backgroundIntensity = 0.95; scene.environmentIntensity = 0.85; scene.backgroundRotation.y = 1.9; scene.environmentRotation.y = 1.9; });
+
+  const G = buildGround(scene, Q);
+  const house = buildFarmhouse(scene, Q, audio);
+  const farmer = buildFarmer(scene);
+  const tractor = buildTractor(scene, Q, audio);
+  // trees, shrubs and rocks around the station
+  const R = (a, b) => a + Math.random() * (b - a);
+  // Guinea savanna trees (Burkea africana and leafy shade trees), shrubs and rocks
+  [[-14, -16, 9, "tree_small_02"], [-18, 10, 8, "tree_small_02"], [8, -22, 11, "island_tree_02"], [-6, 22, 10, "tree_small_02"], [62, -30, 9, "tree_small_02"], [64, 26, 12, "island_tree_01"],
+   [-30, -4, 12, "island_tree_03"], [30, 36, 8, "tree_small_02"], [40, -36, 9, "tree_small_02"], [-12, -2, 7, "tree_small_02"], [74, 0, 11, "island_tree_02"], [22, -34, 7, "tree_small_02"],
+   [48, 38, 9, "island_tree_03"], [-26, 26, 9, "tree_small_02"], [86, -18, 10, "tree_small_02"], [-40, -30, 12, "island_tree_01"]].forEach(([x, z, h, id]) =>
+    place(scene, id, { pos: [x, terrainH(x, z) - 0.05, z], height: h, rotY: R(0, 6) }));
+  for (let i = 0; i < 34; i++) { const a = R(0, 6.28), r = R(16, 60), x = 18 + Math.cos(a) * r * 1.2, z = Math.sin(a) * r;
+    if (x > FIELD.x0 - 3 && x < FIELD.x1 + 3 && z > FIELD.z0 - 3 && z < FIELD.z1 + 3) continue; if (x > -8 && x < 14 && Math.abs(z) < 13) continue;
+    place(scene, ["shrub_01", "shrub_02", "shrub_03", "shrub_04"][i % 4], { pos: [x, terrainH(x, z), z], height: R(0.7, 1.9), rotY: R(0, 6) }); }
+  [[-7, 9], [11, -10], [56, 6], [12, 15], [57, -22]].forEach(([x, z], i) => place(scene, i % 2 ? "boulder_01" : "tree_stump_01", { pos: [x, terrainH(x, z) - 0.05, z], size: i % 2 ? 1.1 : 0.7, rotY: R(0, 6) }));
+  // field boundary pegs, weathered paint
+  const pegM = new THREE.MeshStandardMaterial({ color: 0xd9d2c0, roughness: 0.8 }), pegTop = new THREE.MeshStandardMaterial({ color: 0xc0392b, roughness: 0.7 });
+  [[FIELD.x0, FIELD.z0], [FIELD.x1, FIELD.z0], [FIELD.x0, FIELD.z1], [FIELD.x1, FIELD.z1]].forEach(([x, z]) => { const p = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.7, 0.06), pegM); p.position.set(x, terrainH(x, z) + 0.3, z); p.castShadow = true; scene.add(p);
+    const t = new THREE.Mesh(new THREE.BoxGeometry(0.062, 0.12, 0.062), pegTop); t.position.set(x, terrainH(x, z) + 0.6, z); scene.add(t); });
+
+  // ---- post-processing
+  const composer = new EffectComposer(renderer); composer.addPass(new RenderPass(scene, camera));
+  let gtao = null; if (Q.high && !opts.noAO) { gtao = new GTAOPass(scene, camera, 2, 2); gtao.blendIntensity = 0.85; gtao.updateGtaoMaterial({ radius: 0.5, distanceExponent: 1.5, thickness: 1, scale: 1 }); composer.addPass(gtao);
+    // keep sprites (smoke, dust) and other see-through effects out of the AO depth/normal pass
+    const gr = gtao.render.bind(gtao); gtao.render = (...a) => { const hid = []; scene.traverse(o => { if (o.visible && (o.isSprite || o.userData.noAO)) { o.visible = false; hid.push(o); } }); gr(...a); hid.forEach(o => { o.visible = true; }); }; }
+  const bloom = new UnrealBloomPass(new THREE.Vector2(2, 2), 0.28, 0.6, 0.92); composer.addPass(bloom);
+  composer.addPass(new OutputPass());
+  // colour grade in display space: richer saturation, gentle contrast, warm sunlight, soft vignette
+  const grade = new ShaderPass({ uniforms: { tDiffuse: { value: null }, sat: { value: 1.28 }, con: { value: 1.07 }, warm: { value: 0.035 }, vig: { value: 0.22 } },
+    vertexShader: "varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.0); }",
+    fragmentShader: `uniform sampler2D tDiffuse; uniform float sat, con, warm, vig; varying vec2 vUv;
+      void main(){ vec4 c = texture2D(tDiffuse, vUv); float l = dot(c.rgb, vec3(0.2126,0.7152,0.0722));
+        vec3 col = mix(vec3(l), c.rgb, sat); col = (col - 0.5) * con + 0.5; col += vec3(warm, warm*0.35, -warm);
+        float d = distance(vUv, vec2(0.5)); col *= 1.0 - vig * smoothstep(0.35, 0.85, d);
+        gl_FragColor = vec4(clamp(col, 0.0, 1.0), c.a); }` });
+  composer.addPass(grade);
+  const smaa = new SMAAPass(2, 2); composer.addPass(smaa);
+  function resize() { const w = sceneEl.clientWidth || 800, h = sceneEl.clientHeight || 600; renderer.setSize(w, h, false); composer.setSize(w, h); camera.aspect = w / h; camera.updateProjectionMatrix(); }
+  new ResizeObserver(resize).observe(sceneEl); resize();
+  onProgress((d, n) => { const p = Math.round(d / Math.max(n, 1) * 100); $(".rs-load span").textContent = p + "%"; $(".rs-load em").style.width = p + "%"; if (d >= n && n > 20) setTimeout(() => $(".rs-load").classList.add("done"), 300); });
+
+  // ---- state
+  const S = { mode: "walk", task: {}, notes: [], log: [], clock: 7 * 60 + 40, timeScale: 1, mistakes: 0, coverage: [0, 0], autopilot: null, ploughStarted: false };
+  const P = { x: 9.5, z: 7, y: 0 }; farmer.yaw = -2.3;
+  const cam = { yaw: farmer.yaw + Math.PI, pitch: 0.3, dist: 4.4, cur: new THREE.Vector3(), look: new THREE.Vector3(), override: null };
+  const keys = {};
+  function logBook(t) { const hh = Math.floor(S.clock / 60), mm = Math.floor(S.clock % 60); S.log.push((hh < 10 ? "0" : "") + hh + ":" + (mm < 10 ? "0" : "") + mm + "  " + t); }
+  function toast(title, body, kind = "") { const tt = $(".ts-toast"); tt.className = "ts-toast show " + kind; tt.querySelector("b").textContent = title; tt.querySelector("span").textContent = body;
+    clearTimeout(toast.h); toast.h = setTimeout(() => tt.classList.remove("show"), kind === "good" ? 3800 : 7000); }
+  $(".ts-toast .x").onclick = () => $(".ts-toast").classList.remove("show");
+  function mistake(title, body) { S.mistakes++; S.notes.push(title); toast(title, body); logBook("Note: " + title); }
+  function complete(id, msg) { if (S.task[id]) return; S.task[id] = true; logBook(msg || TASKS.find(t => t.id === id).t); renderNB(); toast("Done", msg || TASKS.find(t => t.id === id).t, "good"); }
+  function renderNB() {
+    const first = TASKS.findIndex(t => !S.task[t.id]);
+    $(".ts-nb-stages").innerHTML = TASKS.map((t, i) => `<span class="${S.task[t.id] ? "done" : i === first ? "now" : ""}"></span>`).join("");
+    $(".ts-nb-body").innerHTML = `<div class="ts-ctx">You are the trial officer at the BreedLab research station. Before Field C can be laid out, get ready in the farmhouse, check the seed cold room, then plough and harrow the field. Click the scene, then use the keys below.</div>` +
+      TASKS.map((t, i) => `<div class="ts-sub ${S.task[t.id] ? "done" : i === first ? "now" : ""}"><span class="k"><span>${i + 1}</span></span><div>${esc(t.t)}${t.id === "plough" && S.coverage[0] > 0.01 ? ` <b>${Math.round(S.coverage[0] * 100)}%</b>` : ""}${t.id === "harrow" && S.coverage[1] > 0.01 ? ` <b>${Math.round(S.coverage[1] * 100)}%</b>` : ""}</div></div>`).join("") +
+      `<div class="ts-card"><b>Kit</b><p>${["boots", "gloves", "hat", "tape", "book"].filter(k => farmer.ppe[k] || (k === "book" && house.items.book.taken) || (k === "tape" && house.items.tape.taken)).map(k => ({ boots: "Rubber boots (worn)", gloves: "Work gloves (worn)", hat: "Sun hat (worn)", tape: "Measuring tape", book: "Field book" })[k]).join(", ") || "Nothing yet."}</p></div>` +
+      `<div class="ts-card"><b>Cold room</b><p>${house.cold.power ? `Reading ${house.cold.T.toFixed(1)} °C and ${Math.round(house.cold.RH)}% RH. Set to ${house.cold.setT} °C and ${house.cold.setRH}% RH.` : "The controller is switched off."}</p></div>`;
+    const done = TASKS.every(t => S.task[t.id]);
+    $(".ts-nb-foot").innerHTML = `<button class="ts-btn ghost rs-bookbtn">Open field book (B)</button>` + (S.task.plough && !S.task.harrow || (S.mode === "drive" && !S.task.plough) ? `<button class="ts-btn ghost rs-auto">${S.autopilot ? "Stop the operator" : "Let the operator drive the passes"}</button>` : "") + (done ? `<div class="ts-card"><b>Field C is ready</b><p>${S.mistakes ? S.mistakes + " notes were raised; they are in your field book." : "No mistakes."} Next: lay out the plots.</p></div>` : "");
+    const bb = $(".rs-bookbtn"); if (bb) bb.onclick = openBook; const ab = $(".rs-auto"); if (ab) ab.onclick = () => { S.autopilot ? stopAuto() : startAuto(); renderNB(); };
+  }
+  function openBook() { const m = $(".rs-over .ts-modal"); $(".rs-over").classList.add("show");
+    m.innerHTML = `<div class="rs-book"><div class="rs-paper"><h3>Field book</h3><p class="rs-hand">Field C, maize variety trial, 2026/27<br>Officer: trial officer</p>${S.log.map(l => `<p class="rs-hand">${esc(l)}</p>`).join("") || `<p class="rs-hand">No entries yet.</p>`}</div></div><div class="ts-modal-foot"><span></span><button class="ts-btn rs-close">Close</button></div>`;
+    m.querySelector(".rs-close").onclick = () => $(".rs-over").classList.remove("show"); }
+  house.openThermostat = () => { const m = $(".rs-over .ts-modal"), c = house.cold; $(".rs-over").classList.add("show");
+    const draw = () => { m.innerHTML = `<div class="ts-kicker">Cold-room controller</div><h2>Seed store climate</h2>
+      <p>The room reads <b>${c.T.toFixed(1)} °C</b> and <b>${Math.round(c.RH)}% RH</b>. Maize seed for medium-term storage keeps best cool and dry.</p>
+      <div class="rs-thermo"><div><small>Temperature set point</small><div class="rs-step"><button data-k="t-">−</button><b>${c.setT} °C</b><button data-k="t+">+</button></div></div>
+      <div><small>Humidity set point</small><div class="rs-step"><button data-k="h-">−</button><b>${c.setRH}% RH</b><button data-k="h+">+</button></div></div>
+      <div><small>Refrigeration</small><div class="rs-step"><button data-k="pw" class="${c.power ? "on" : ""}">${c.power ? "On" : "Off"}</button></div></div></div>
+      <div class="ts-modal-foot"><span class="ts-small">Close the door after you; an open door lets in warm, moist air.</span><button class="ts-btn rs-close">Done</button></div>`;
+      m.querySelectorAll("[data-k]").forEach(b => b.onclick = () => { const k = b.dataset.k; audio.click();
+        if (k === "t-") c.setT = Math.max(-20, c.setT - 1); if (k === "t+") c.setT = Math.min(25, c.setT + 1); if (k === "h-") c.setRH = Math.max(20, c.setRH - 5); if (k === "h+") c.setRH = Math.min(80, c.setRH + 5); if (k === "pw") c.power = !c.power; draw(); });
+      m.querySelector(".rs-close").onclick = () => { $(".rs-over").classList.remove("show"); checkCold(true); }; };
+    draw(); };
+  function checkCold(fromPanel) { const c = house.cold;
+    if (fromPanel) { if (c.power && c.setT < 0) mistake("Too cold for this store", "Freezing (below 0 °C) suits long-term gene-bank seed dried to about 5% moisture. Seed at 12% moisture would be damaged by ice. Use 5 °C.");
+      else if (c.power && c.setT > 10) mistake("Too warm to slow ageing", "Above about 10 °C seed loses vigour within months. Set 5 °C.");
+      else if (c.power && c.setRH > 50) mistake("Air too humid", "Seed takes up moisture from humid air. Keep the room at 40% RH or lower.");
+      if (c.power && c.setT === 5 && c.setRH <= 40) logBook("Cold room set to 5 C, " + c.setRH + "% RH; reading " + c.T.toFixed(1) + " C."); }
+    if (c.power && c.setT === 5 && c.setRH <= 40 && house.doors.cold.target === 0 && !S.task.cold) complete("cold", "Cold room set to 5 °C and " + c.setRH + "% RH, door closed. It is cooling down.");
+  }
+  house.doors.cold.onChange = () => setTimeout(() => checkCold(false), 50);
+  house.doors.store.onChange = o => { if (o) complete("store", "Tool store opened."); };
+  house.onPick = id => { farmer.doReach();
+    if (["boots", "gloves", "hat"].includes(id)) { farmer.wear(id); logBook("Put on " + ({ boots: "rubber boots", gloves: "work gloves", hat: "sun hat" })[id] + ".");
+      if (farmer.ppe.boots && farmer.ppe.gloves && farmer.ppe.hat) complete("ppe", "Boots, gloves and sun hat on."); }
+    if (id === "book") complete("book", "Field book collected from the office.");
+    if (id === "tape") logBook("Took the measuring tape for the layout.");
+    renderNB(); };
+
+  // ---- tractor interactions
+  const tInteract = [
+    { id: "mount", r: 1.5, at: () => tractor.group.localToWorld(tractor.stepLocal.clone()), show: () => S.mode === "walk", label: () => "Climb onto the tractor", act: mount },
+    { id: "hitch", r: 1.8, at: () => tractor.group.localToWorld(tractor.hitchLocal.clone()), show: () => S.mode === "walk" && tractor.state.v === 0 &&
+      tractor.parked.g.position.distanceTo(tractor.group.localToWorld(tractor.hitchLocal.clone())) < 4.5, label: () => "Hitch the " + tractor.parked.name + " (leave the " + tractor.current.name + " here)",
+      act: () => { tractor.swap(); farmer.doReach(); audio.thud(0.8); logBook("Hitched the " + tractor.current.name + "."); toast("Hitched", "The " + tractor.current.name + " is on the three-point hitch. Climb on and lower it in the field.", "good"); } },
+  ];
+  function mount() { if (!farmer.ppe.boots || !farmer.ppe.gloves) { mistake("Boots and gloves first", "Station rule: boots and gloves on before you operate machinery. They are on the shelf in the tool store."); return; }
+    S.mode = "climb"; S.climbT = 0; farmer.vel = 0; audio.step("concrete"); }
+  function dismount() { const st = tractor.state; if (st.v > 0.2) return;
+    if (st.liftTarget === 1 && !st.running) {} else if (st.liftTarget === 1) mistake("Implement left raised", "Lower the implement to the ground before you leave the seat, so it cannot drop on anyone. Then switch off the engine.");
+    if (st.running) { tractor.stop(); logBook("Engine off."); }
+    S.mode = "walk"; scene.attach(farmer.root); const p = tractor.group.localToWorld(tractor.stepLocal.clone()).add(new THREE.Vector3(-Math.cos(st.yaw) * 0.6, 0, Math.sin(st.yaw) * 0.6));
+    P.x = p.x; P.z = p.z; farmer.sit = 0; farmer.yaw = st.yaw - Math.PI / 2; farmer.root.rotation.set(0, farmer.yaw, 0); }
+  const seatWorld = new THREE.Vector3();
+  tractor.clamp = st => { // keep the tractor out of the farmhouse
+    if (st.x > FH.x0 - 2.5 && st.x < FH.x1 + 4.0 && st.z > FH.z0 - 2.5 && st.z < FH.z1 + 2.5) { st.x = Math.max(st.x, FH.x1 + 4.0); st.v *= 0.3; } };
+  tractor.onWork = (ch, gained, p) => { if (ch === 1 && !tractor.state._warnedHarrow && !G.isWorked(p.x, p.z, 0)) { tractor.state._warnedHarrow = true;
+      mistake("Plough first", "The disc harrow breaks up clods left by the plough. On hard unploughed ground it just skates over the surface."); } };
+
+  // ---- autopilot passes along x (east-west) with headland turns
+  function startAuto() { const ch = tractor.current.ch, w = tractor.current.width * 0.92; const lines = [];
+    for (let z = FIELD.z0 + w / 2 + 0.4; z < FIELD.z1 - w / 2; z += w) lines.push(z);
+    const path = []; lines.forEach((z, i) => { const a = i % 2 ? FIELD.x1 + 1.8 : FIELD.x0 - 0.5, b = i % 2 ? FIELD.x0 - 0.5 : FIELD.x1 + 1.8; path.push({ x: a, z, lower: false }, { x: a + (b > a ? 2.4 : -2.4), z, lower: true }, { x: b, z, lower: false }); });
+    // start from the pass nearest the tractor's z
+    let k = 0, best = 1e9; path.forEach((p, i) => { if (i % 3) return; const d = Math.hypot(p.x - tractor.state.x, p.z - tractor.state.z); if (d < best) { best = d; k = i; } });
+    S.autopilot = { path, k, ch }; S.timeScale = opts.autoScale || 4; if (!tractor.state.running) tractor.start(); }
+  function stopAuto() { S.autopilot = null; S.timeScale = 1; Object.assign(tractor.keys, { up: 0, down: 0, left: 0, right: 0 }); }
+  function autoStep() { const A = S.autopilot, st = tractor.state; if (!A || !st.running) return; const tgt = A.path[A.k]; if (!tgt) { stopAuto(); if (st.liftTarget === 0) tractor.toggleLift(); renderNB(); return; }
+    // steer toward a look-ahead point; the implement is lowered on the straight
+    const dx = tgt.x - st.x, dz = tgt.z - st.z, d = Math.hypot(dx, dz); const want = Math.atan2(dx, dz); let err = want - st.yaw; while (err > Math.PI) err -= 2 * Math.PI; while (err < -Math.PI) err += 2 * Math.PI;
+    tractor.keys.left = err > 0.04 ? 1 : 0; tractor.keys.right = err < -0.04 ? 1 : 0; tractor.keys.up = 1;
+    const shouldLower = A.k % 3 === 2; if (shouldLower && st.liftTarget === 1 && Math.abs(err) < 0.25) tractor.toggleLift(); if (!shouldLower && st.liftTarget === 0 && A.k % 3 === 0) tractor.toggleLift();
+    if (d < (A.k % 3 === 0 ? 2.2 : 0.9)) A.k++; }
+
+  // ---- input
+  const ctrlHelp = () => S.mode === "drive" ? "W/S drive and reverse · A/D steer · L lower or raise · E engine · F climb down · drag to look" : "W A S D walk · Shift run · E use · drag to look · scroll to zoom · B field book";
+  const onKey = (e, down) => { if ($(".rs-over").classList.contains("show")) { if (down && e.key === "Escape") $(".rs-over").classList.remove("show"); return; }
+    const k = e.key.toLowerCase(); keys[k] = down; audio.unlock();
+    if (S.mode === "drive") { const m = { w: "up", arrowup: "up", s: "down", arrowdown: "down", a: "left", arrowleft: "left", d: "right", arrowright: "right" }[k]; if (m && !S.autopilot) tractor.keys[m] = down ? 1 : 0; }
+    if (!down) return;
+    if (k === "e") useNearest(); if (k === "b") openBook();
+    if (S.mode === "drive") { if (k === "f") dismount(); if (k === "l") { tractor.toggleLift(); if (tractor.state.liftTarget === 0) logBook("Lowered the " + tractor.current.name + "."); } }
+    if (["w", "a", "s", "d", " ", "arrowup", "arrowdown", "arrowleft", "arrowright"].includes(k)) e.preventDefault(); };
+  window.addEventListener("keydown", e => onKey(e, true)); window.addEventListener("keyup", e => onKey(e, false));
+  let drag = null; const cv = renderer.domElement; cv.tabIndex = 0;
+  cv.addEventListener("pointerdown", e => { drag = { x: e.clientX, y: e.clientY, moved: 0 }; cv.setPointerCapture(e.pointerId); cv.focus(); audio.unlock(); });
+  cv.addEventListener("pointermove", e => { if (!drag) return; const dx = e.clientX - drag.x, dy = e.clientY - drag.y; drag.x = e.clientX; drag.y = e.clientY; drag.moved += Math.abs(dx) + Math.abs(dy);
+    cam.yaw -= dx * 0.006; cam.pitch = Math.max(-0.15, Math.min(1.1, cam.pitch + dy * 0.004)); });
+  cv.addEventListener("pointerup", e => { if (drag && drag.moved < 5) clickAt(e); drag = null; });
+  cv.addEventListener("wheel", e => { cam.dist = Math.max(1.6, Math.min(14, cam.dist * (1 + Math.sign(e.deltaY) * 0.1))); e.preventDefault(); }, { passive: false });
+  const ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
+  function clickAt(e) { const r = cv.getBoundingClientRect(); ndc.set((e.clientX - r.left) / r.width * 2 - 1, -(e.clientY - r.top) / r.height * 2 + 1); ray.setFromCamera(ndc, camera);
+    if (near.cur) { useNearest(); return; }
+    if (S.mode !== "walk") return; const hit = ray.intersectObjects([G.ground, G.field, house.group], true)[0]; if (hit && hit.point.distanceTo(farmer.root.position) < 40) S.walkTarget = { x: hit.point.x, z: hit.point.z }; }
+
+  // ---- interaction lookup
+  const near = { cur: null };
+  function allInteract() { return [...house.interact.filter(i => !(i.hidden && i.hidden())).map(i => ({ ...i, pos: i.at })), ...tInteract.filter(t => t.show()).map(t => ({ ...t, pos: t.at() })),
+    ...(S.mode === "drive" ? [{ id: "engine", label: () => tractor.state.running ? "Switch off the engine" : "Turn the key to start the engine", act: () => { const st = tractor.state;
+      if (st.running) { tractor.stop(); logBook("Engine off."); } else { tractor.start(); setTimeout(() => { if (tractor.state.running) { logBook("Engine started: " + tractor.state.hours.toFixed(1) + " h on the meter."); complete("start", "Engine running. Drive to Field C."); } }, 1500); } }, pos: null }] : [])]; }
+  function findNear() { if (S.mode === "drive") { const e = allInteract().find(i => i.id === "engine"); return e; } if (S.mode !== "walk") return null;
+    const fp = new THREE.Vector3(P.x, P.y + 1.1, P.z), fw = new THREE.Vector3(Math.sin(farmer.yaw), 0, Math.cos(farmer.yaw)); let best = null, bd = 1e9;
+    for (const i of allInteract()) { if (!i.pos) continue; const d = i.pos.distanceTo(fp); if (d > i.r) continue; const dir = i.pos.clone().sub(fp).setY(0).normalize(); const facing = dir.dot(fw);
+      const room = house.roomAt(P.x, P.z); if (i.inside && room !== i.inside) continue; if (!i.inside && room && i.id.startsWith("door:")) {}  // doors usable from both sides
+      const score = d - facing * 0.6; if (score < bd) { bd = score; best = i; } }
+    return best; }
+  function useNearest() { const i = near.cur; if (!i) return; audio.unlock();
+    if (i.id.startsWith("item:") && house.rooms.store.level < 0.5 && i.inside === "store") { mistake("Too dark to see the labels", "Switch on the store light first. In the dark you can pick the wrong tool or trip over the stock."); return; }
+    if (i.id === "switch:store" && !house.rooms.store.on) setTimeout(() => { if (house.rooms.store.on) complete("light", "Store light on."); }, 50);
+    farmer.doReach(); i.act(); renderNB(); }
+
+  // ---- walking with collision
+  const solidsFor = () => house.solids;
+  function collide(nx, nz) { const r = 0.28;
+    for (const b of solidsFor()) { if (nx > b.x0 - r && nx < b.x1 + r && nz > b.z0 - r && nz < b.z1 + r) {
+      const dl = nx - (b.x0 - r), dr = b.x1 + r - nx, dt = nz - (b.z0 - r), db = b.z1 + r - nz, m = Math.min(dl, dr, dt, db);
+      if (m === dl) nx = b.x0 - r; else if (m === dr) nx = b.x1 + r; else if (m === dt) nz = b.z0 - r; else nz = b.z1 + r; } }
+    // tractor body as an oriented box
+    const st = tractor.state, c = Math.cos(st.yaw), s = Math.sin(st.yaw), lx = (nx - st.x) * c - (nz - st.z) * s, lz = (nx - st.x) * s + (nz - st.z) * c;
+    if (lx > -1.25 && lx < 1.25 && lz > -0.9 && lz < 2.75) { const pl = [lx + 1.25, 1.25 - lx, lz + 0.9, 2.75 - lz], m = Math.min(...pl); let ax = lx, az = lz;
+      if (m === pl[0]) ax = -1.25; else if (m === pl[1]) ax = 1.25; else if (m === pl[2]) az = -0.9; else az = 2.75; nx = st.x + ax * c + az * s; nz = st.z - ax * s + az * c; }
+    return [nx, nz]; }
+  function floorAt(x, z) { if (x > FH.x0 - 0.3 && x < FH.x1 + 0.1 && z > FH.z0 - 0.3 && z < FH.z1 + 0.3) return FH.floor; if (x > FH.x1 && x < FH.x1 + 2.6 && z > -6.3 && z < 6.3) return 0.18;
+    if (x > FH.x1 + 0.7 && x < FH.x1 + 7.7 && z > -12.5 && z < -6.5) return 0.12; return terrainH(x, z); }
+  let stepPhase = 0;
+  function walk(dt) { let ix = 0, iz = 0; if (keys.w || keys.arrowup) iz += 1; if (keys.s || keys.arrowdown) iz -= 1; if (keys.a || keys.arrowleft) ix += 1; if (keys.d || keys.arrowright) ix -= 1;
+    let mx = 0, mz = 0; const fx = -Math.sin(cam.yaw), fz = -Math.cos(cam.yaw);
+    if (ix || iz) { S.walkTarget = null; mx = fx * iz + fz * ix; mz = fz * iz - fx * ix; }
+    else if (S.walkTarget) { const dx = S.walkTarget.x - P.x, dz = S.walkTarget.z - P.z, d = Math.hypot(dx, dz); if (d < 0.25) S.walkTarget = null; else { mx = dx / d; mz = dz / d; } }
+    const len = Math.hypot(mx, mz), run = keys.shift ? 2.0 : 1;
+    const target = len ? 1.35 * run : 0; farmer.vel += (target - farmer.vel) * Math.min(1, dt * 6);
+    if (len) { const want = Math.atan2(mx, mz); let d = want - farmer.yaw; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI; farmer.yaw += d * Math.min(1, dt * 9);
+      [P.x, P.z] = collide(P.x + mx / len * farmer.vel * dt, P.z + mz / len * farmer.vel * dt); }
+    const fy = floorAt(P.x, P.z); P.y += (fy - P.y) * Math.min(1, dt * 12);
+    farmer.root.position.set(P.x, P.y, P.z);
+    const prev = stepPhase; stepPhase = farmer.phase % Math.PI; if (farmer.vel > 0.3 && stepPhase < prev) audio.step(house.roomAt(P.x, P.z) || P.y > 0.1 ? "concrete" : (P.x > FIELD.x0 && P.x < FIELD.x1 && P.z > FIELD.z0 && P.z < FIELD.z1) ? "soil" : "grass");
+  }
+  function climb(dt) { S.climbT += dt; const t = S.climbT, st = tractor.state; const step = tractor.group.localToWorld(tractor.stepLocal.clone());
+    const seat = tractor.group.localToWorld(tractor.seatLocal.clone());
+    if (t < 0.5) { const k = t / 0.5; farmer.root.position.lerpVectors(new THREE.Vector3(P.x, P.y, P.z), step, k); farmer.yaw += ((st.yaw + Math.PI / 2) - farmer.yaw) * 0.2; farmer.vel = 0.6; }
+    else if (t < 1.3) { const k = (t - 0.5) / 0.8; const up = step.clone().lerp(seat, k); up.y = step.y + (seat.y - step.y) * Math.sin(k * Math.PI / 2) + Math.sin(k * Math.PI) * 0.25; farmer.root.position.copy(up);
+      farmer.vel = 0; farmer.arms[1].sh.rotation.x = -2.2 * Math.sin(k * Math.PI); farmer.yaw = st.yaw + Math.PI / 2 * (1 - k); farmer.sit = k * 0.6; }
+    else { farmer.sit = 1; farmer.yaw = 0; tractor.group.add(farmer.root); farmer.root.position.copy(tractor.seatLocal); farmer.root.rotation.set(0, 0, 0); S.mode = "drive"; logBook("Climbed onto the tractor. Checked fuel at " + Math.round(st.fuel * 100) + "%.");
+      cam.yaw = st.yaw + Math.PI; cam.dist = 7; renderNB(); return; }
+    farmer.root.rotation.y = farmer.yaw; }
+
+  // ---- camera with collision against the building
+  const camHitList = [house.group]; const cRay = new THREE.Raycaster();
+  function updateCamera(dt) {
+    let focus, dist = cam.dist;
+    if (cam.override) { const k = cam.override.snap ? 1 : Math.min(1, dt * 3); camera.position.lerp(cam.override.pos, k); cam.look.lerp(cam.override.look, k); camera.lookAt(cam.look);
+      sun.target.position.copy(cam.override.look).setY(0); sun.position.copy(sun.target.position).addScaledVector(sunDir, 120); return; }
+    if (S.mode === "drive" || S.mode === "climb") { focus = tractor.group.position.clone().add(new THREE.Vector3(0, 2.0, 0)); if (S.mode === "drive") { const want = tractor.state.yaw + Math.PI; if (!drag) { let d = want - cam.yaw; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI; if (Math.abs(tractor.state.v) > 0.3) cam.yaw += d * Math.min(1, dt * 1.2); } dist = Math.max(cam.dist, 5.5); } }
+    else { focus = new THREE.Vector3(P.x, P.y + 1.55, P.z); const room = house.roomAt(P.x, P.z); if (room) dist = Math.min(dist, 2.2); }
+    const off = new THREE.Vector3(Math.sin(cam.yaw) * Math.cos(cam.pitch), Math.sin(cam.pitch), Math.cos(cam.yaw) * Math.cos(cam.pitch));
+    // keep the camera inside rooms and out of walls
+    cRay.set(focus, off); cRay.far = dist; const hit = cRay.intersectObjects(camHitList, true)[0]; if (hit) dist = Math.max(0.6, hit.distance - 0.25);
+    const want = focus.clone().addScaledVector(off, dist); want.y = Math.max(want.y, floorAt(want.x, want.z) + 0.3);
+    cam.cur.lerp(want, Math.min(1, dt * 8)); if (cam.cur.lengthSq() === 0) cam.cur.copy(want); camera.position.copy(cam.cur);
+    const side = new THREE.Vector3(Math.cos(cam.yaw), 0, -Math.sin(cam.yaw)); const look = focus.clone().addScaledVector(side, S.mode === "walk" ? -0.35 : 0);
+    cam.look.lerp(look, Math.min(1, dt * 10)); if (cam.look.lengthSq() === 0) cam.look.copy(look); camera.lookAt(cam.look);
+    // sun shadow box follows the action
+    const c = S.mode === "walk" ? new THREE.Vector3(P.x, 0, P.z) : tractor.group.position; sun.target.position.set(c.x, 0, c.z); sun.position.copy(sun.target.position).addScaledVector(sunDir, 120);
+  }
+
+  // ---- loop
+  const clock = new THREE.Clock(); let fixedDt = null, covT = 0, nbT = 0;
+  const windV = new THREE.Vector3(0.9, 0, 0.5);
+  function frame(dtIn) { const dt0 = Math.min(0.05, dtIn), dt = dt0 * (S.mode === "drive" ? S.timeScale : 1);
+    S.clock += dt0 * (S.timeScale > 1 ? 1.5 : 0.25); wind.strength = 0.8 + 0.4 * Math.sin(wind.t * 0.13); windV.set(0.9 * wind.strength, 0, 0.5 * wind.strength); audio.wind && audio.wind(wind.strength - 0.4);
+    if (S.mode === "walk") walk(dt0); else if (S.mode === "climb") climb(dt0);
+    if (S.autopilot) autoStep();
+    // the tractor only works soil inside the field
+    const st = tractor.state, inField = st.x > FIELD.x0 - 1 && st.x < FIELD.x1 + 1 && st.z > FIELD.z0 - 1 && st.z < FIELD.z1 + 1;
+    const sub = S.timeScale > 1 ? Math.ceil(S.timeScale) : 1; for (let k = 0; k < sub; k++) tractor.update(dt / sub, windV, G, inField);
+    if (S.mode === "drive") farmer.setArmsWheel(1, st.steer); farmer.update(dt0, wind.t);
+    house.tick.forEach(f => f(dt0, 60, wind.t)); G.tick.forEach(f => f(dt));
+    covT += dt0; if (covT > 1) { covT = 0; S.coverage = [G.coverage(0), G.coverage(1)];
+      if (S.coverage[0] > 0.05 && !S.ploughStarted) { S.ploughStarted = true; logBook("Started ploughing Field C along the slope contour."); }
+      if (S.coverage[0] >= 0.7) complete("plough", "Field C ploughed (" + Math.round(S.coverage[0] * 100) + "%).");
+      if (S.coverage[1] >= 0.7) complete("harrow", "Field C harrowed (" + Math.round(S.coverage[1] * 100) + "%). Ready for layout.");
+      nbT++; if (nbT % 3 === 0) renderNB(); }
+    near.cur = findNear();
+    const pr = $(".rs-prompt"); if (near.cur && !$(".rs-over").classList.contains("show")) { pr.innerHTML = `<kbd>E</kbd> ${esc(near.cur.label())}${S.mode === "drive" ? ` &nbsp; <kbd>L</kbd> ${st.liftTarget ? "Lower the " : "Raise the "}${esc(tractor.current.name)} &nbsp; <kbd>F</kbd> Climb down` : ""}`; pr.classList.add("show"); } else pr.classList.remove("show");
+    $(".rs-keys").textContent = ctrlHelp();
+    const hh = Math.floor(S.clock / 60) % 24, mm = Math.floor(S.clock % 60); $(".rs-clock").textContent = `Mon 1 Jun · ${hh}:${mm < 10 ? "0" : ""}${mm} · 28 °C${S.timeScale > 1 ? " · time ×" + S.timeScale : ""}`;
+    updateCamera(dt0);
+    composer.render(dt0);
+  }
+  let raf = 0; function loop() { raf = requestAnimationFrame(loop); if (fixedDt === null) frame(clock.getDelta()); }
+  renderNB(); loop();
+
+  // ---- hooks for tests and recording
+  const api = { S, P, cam, farmer, tractor, house, G, renderer, camera, scene, frame, keys,
+    setFixed(dt) { fixedDt = dt; }, step(n = 1, dt = 1 / 30) { for (let i = 0; i < n; i++) frame(dt); },
+    press(k, down = true) { onKey({ key: k, preventDefault() {} }, down); },
+    walkTo(x, z) { S.walkTarget = { x, z }; }, act(id) { const i = allInteract().find(k => k.id === id); if (i) { near.cur = i; useNearest(); } return !!i; }, mount, use() { near.cur = findNear(); useNearest(); }, near: () => near.cur && near.cur.id,
+    teleport(x, z, yaw) { P.x = x; P.z = z; P.y = floorAt(x, z); if (yaw !== undefined) { farmer.yaw = yaw; cam.yaw = yaw + Math.PI; } cam.cur.set(0, 0, 0); cam.look.set(0, 0, 0); },
+    startAuto, stopAuto, openBook, toast, complete, renderNB, dismount };
+  return api;
+}

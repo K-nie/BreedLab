@@ -3,10 +3,11 @@
   "private": true,
   "description": "BreedLab 3D field simulations (source). Build output goes to ../www/sim3d/.",
   "scripts": {
-    "build": "npm run build:trial && npm run build:pollinate",
+    "build": "npm run build:trial && npm run build:pollinate && npm run build:showcase",
     "test": "node test/engine.test.mjs",
     "build:trial": "esbuild src/main.js --bundle --minify --format=iife --target=es2019 --legal-comments=eof --outfile=../www/sim3d/trial3d.js",
-    "build:pollinate": "esbuild src/pollinate.js --bundle --minify --format=iife --target=es2019 --legal-comments=eof --outfile=../www/sim3d/pollinate3d.js"
+    "build:pollinate": "esbuild src/pollinate.js --bundle --minify --format=iife --target=es2019 --legal-comments=eof --outfile=../www/sim3d/pollinate3d.js",
+    "build:showcase": "esbuild src/real/showcase.js --bundle --minify --format=iife --global-name=BreedLabShowcase --target=es2020 --legal-comments=eof --outfile=../www/sim3d/showcase.js"
   },
   "devDependencies": {
     "esbuild": "0.24.0",

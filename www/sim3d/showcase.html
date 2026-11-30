@@ -1,0 +1,13 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BreedLab field station</title>
+<link rel="stylesheet" href="../sim/trial-sim.css">
+<link rel="stylesheet" href="trial3d.css">
+<link rel="stylesheet" href="showcase.css">
+<style>html,body{margin:0;height:100%;background:#1b1d1c}#sim{height:100vh}</style>
+</head><body><div id="sim"></div>
+<script src="showcase.js"></script>
+<script>
+  var q = new URLSearchParams(location.search);
+  window.SHOW = BreedLabShowcase.mount(document.getElementById("sim"), { quality: q.get("q") === "standard" ? "standard" : "high", capture: q.get("capture") === "1", noAO: q.get("ao") === "0" });
+</script></body></html>
