@@ -13,7 +13,7 @@ import { ShaderPass } from "three/examples/jsm/postprocessing/ShaderPass.js";
 import { ASSET_ROOT, sky, place, onProgress, setAniso } from "./assets.js";
 import { buildGround, terrainH, FIELD, wind } from "./ground.js";
 import { buildFarmhouse, FH } from "./farmhouse.js";
-import { buildFarmer } from "./farmer.js";
+import { buildHuman } from "./human.js";
 import { buildTractor } from "./tractor.js";
 import { makeAudio } from "./audio.js";
 import { buildLayout, LAYOUT_TASKS, DESIGN_TASK } from "./layout.js";
@@ -62,7 +62,7 @@ export function mount(el, opts = {}) {
 
   const G = buildGround(scene, Q);
   const house = buildFarmhouse(scene, Q, audio);
-  const farmer = buildFarmer(scene);
+  const farmer = buildHuman(scene);
   const tractor = buildTractor(scene, Q, audio);
   // trees, shrubs and rocks around the station
   const R = (a, b) => a + Math.random() * (b - a);
