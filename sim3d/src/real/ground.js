@@ -125,6 +125,10 @@ export function buildGround(scene, Q) {
     return n / t; };
   out.isWorked = (x, z, ch) => { const [i, j] = px(x, z); if (i < 0 || j < 0 || i >= MASK || j >= MASK) return false; return data[(j * MASK + i) * 4 + ch] > 127; };
   out.fill = (ch, frac = 1) => { for (let j = 0; j < MASK * frac; j++) for (let i = 0; i < MASK; i++) data[(j * MASK + i) * 4 + ch] = 255; dirty = true; };
+  // save and restore the tillage mask (plough and harrow quantised to 16 levels each, one byte per cell)
+  out.dump = () => { const b = new Uint8Array(MASK * MASK); for (let k = 0; k < MASK * MASK; k++) b[k] = (data[k * 4] >> 4) << 4 | data[k * 4 + 1] >> 4;
+    let s = ""; for (let k = 0; k < b.length; k += 8192) s += String.fromCharCode.apply(null, b.subarray(k, k + 8192)); return btoa(s); };
+  out.load = str => { try { const s = atob(str); if (s.length !== MASK * MASK) return; for (let k = 0; k < s.length; k++) { const v = s.charCodeAt(k); data[k * 4] = (v >> 4) * 17; data[k * 4 + 1] = (v & 15) * 17; } dirty = true; } catch (e) {} };
   out.tick.push(() => { if (dirty) { maskTex.needsUpdate = true; dirty = false; } });
 
   // ---- maize stubble from last season on unploughed ground

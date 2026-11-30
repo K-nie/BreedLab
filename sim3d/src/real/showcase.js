@@ -16,10 +16,11 @@ import { buildFarmhouse, FH } from "./farmhouse.js";
 import { buildFarmer } from "./farmer.js";
 import { buildTractor } from "./tractor.js";
 import { makeAudio } from "./audio.js";
-import { buildLayout, LAYOUT_TASKS } from "./layout.js";
+import { buildLayout, LAYOUT_TASKS, DESIGN_TASK } from "./layout.js";
 
 const esc = s => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;");
 const TASKS = [
+  DESIGN_TASK,
   { id: "store", t: "Walk to the farmhouse and open the tool store." },
   { id: "light", t: "Switch on the store light." },
   { id: "ppe", t: "Put on boots, gloves and the sun hat." },
@@ -35,7 +36,7 @@ export function mount(el, opts = {}) {
   if (opts.assets) ASSET_ROOT.url = opts.assets;
   const Q = { high: opts.quality !== "standard" };
   el.innerHTML = `<div class="ts-root rs-root"><div class="ts-scene rs-scene"><div class="rs-load"><b>Loading the research station</b><span>0%</span><i><em></em></i></div>
-    <div class="t3-clock rs-clock"></div><div class="rs-prompt"></div><div class="rs-keys"></div><div class="ts-toast"><b></b><span></span><button class="x" aria-label="Close">×</button></div>
+    <div class="t3-clock rs-clock"></div><button class="rs-menubtn">Menu</button><div class="rs-prompt"></div><div class="rs-keys"></div><div class="ts-toast"><b></b><span></span><button class="x" aria-label="Close">×</button></div>
     <div class="ts-overlay rs-over"><div class="ts-modal"></div></div></div>
     <aside class="ts-nb"><div class="ts-nb-head"><small>Simulation 1, showcase</small><b>Prepare Field C</b></div><div class="ts-nb-stages"></div>
     <div class="ts-nb-title">Today's work</div><div class="ts-nb-body"></div><div class="ts-nb-foot"></div></aside></div>`;
@@ -98,7 +99,7 @@ export function mount(el, opts = {}) {
   const smaa = new SMAAPass(2, 2); composer.addPass(smaa);
   function resize() { const w = sceneEl.clientWidth || 800, h = sceneEl.clientHeight || 600; renderer.setSize(w, h, false); composer.setSize(w, h); camera.aspect = w / h; camera.updateProjectionMatrix(); }
   new ResizeObserver(resize).observe(sceneEl); resize();
-  onProgress((d, n) => { const p = Math.round(d / Math.max(n, 1) * 100); $(".rs-load span").textContent = p + "%"; $(".rs-load em").style.width = p + "%"; if (d >= n && n > 20) setTimeout(() => $(".rs-load").classList.add("done"), 300); });
+  onProgress((d, n) => { const p = Math.round(d / Math.max(n, 1) * 100); $(".rs-load span").textContent = p + "%"; $(".rs-load em").style.width = p + "%"; if (d >= n && n > 20 && !S.loaded) { S.loaded = true; setTimeout(() => { $(".rs-load").classList.add("done"); if (!opts.capture) openStart(); }, 300); } });
 
   // ---- state
   const S = { mode: "walk", task: {}, notes: [], log: [], clock: 7 * 60 + 40, timeScale: 1, mistakes: 0, coverage: [0, 0], autopilot: null, ploughStarted: false };
@@ -111,8 +112,8 @@ export function mount(el, opts = {}) {
   function toast(title, body, kind = "") { const tt = $(".ts-toast"); tt.className = "ts-toast show " + kind; tt.querySelector("b").textContent = title; tt.querySelector("span").textContent = body;
     clearTimeout(toast.h); toast.h = setTimeout(() => tt.classList.remove("show"), kind === "good" ? 3800 : 7000); }
   $(".ts-toast .x").onclick = () => $(".ts-toast").classList.remove("show");
-  function mistake(title, body) { S.mistakes++; S.notes.push(title); toast(title, body); logBook("Note: " + title); }
-  function complete(id, msg) { if (S.task[id]) return; S.task[id] = true; logBook(msg || TASKS.find(t => t.id === id).t); renderNB(); toast("Done", msg || TASKS.find(t => t.id === id).t, "good"); }
+  function mistake(title, body) { S.lastNote = { title, body }; S.mistakes++; S.notes.push(title); toast(title, body); logBook("Note: " + title); }
+  function complete(id, msg) { if (S.task[id]) return; S.task[id] = true; setTimeout(saveGame, 100); logBook(msg || TASKS.find(t => t.id === id).t); renderNB(); toast("Done", msg || TASKS.find(t => t.id === id).t, "good"); }
   function renderNB() {
     if (document.activeElement && document.activeElement.tagName === "SELECT" && el.contains(document.activeElement)) return;  // don't close an open menu
     const first = TASKS.findIndex(t => !S.task[t.id]);
@@ -155,6 +156,64 @@ export function mount(el, opts = {}) {
     if (id === "tape") logBook("Took the measuring tape for the layout.");
     renderNB(); };
 
+
+  // ---- start screen, trial plan, menu, save and resume
+  const SAVE_KEY = "breedlab.station.v1";
+  const showModal = (html, lock) => { S.lock = !!lock; $(".rs-over").classList.add("show"); const m = $(".rs-over .ts-modal"); m.innerHTML = html; return m; };
+  const hideModal = () => { S.lock = false; $(".rs-over").classList.remove("show"); };
+  function loadSave() { try { return JSON.parse(localStorage.getItem(SAVE_KEY) || "null"); } catch (e) { return null; } }
+  function snapshot() { const c = house.cold, st = tractor.state; let pp = { x: P.x, z: P.z, yaw: farmer.yaw };
+    if (S.mode !== "walk") { const q = tractor.group.localToWorld(tractor.stepLocal.clone()).add(new THREE.Vector3(-Math.cos(st.yaw) * 0.8, 0, Math.sin(st.yaw) * 0.8)); pp = { x: q.x, z: q.z, yaw: st.yaw - Math.PI / 2 }; }
+    return { v: 1, at: Date.now(), task: S.task, log: S.log, notes: S.notes, mistakes: S.mistakes, clock: S.clock, P: pp, ppe: Object.keys(farmer.ppe),
+      items: Object.keys(house.items).filter(k => house.items[k].taken), doors: Object.fromEntries(Object.entries(house.doors).map(([k, d]) => [k, d.target])),
+      lights: Object.fromEntries(Object.entries(house.rooms).map(([k, r]) => [k, !!r.on])), cold: { power: c.power, setT: c.setT, setRH: c.setRH, T: c.T, RH: c.RH },
+      tractor: { x: st.x, z: st.z, yaw: st.yaw, hours: st.hours, fuel: st.fuel, impl: tractor.current.name }, mask: G.dump(), lay: LAY.save() }; }
+  function saveGame() { if (!S.started || opts.capture) return; try { localStorage.setItem(SAVE_KEY, JSON.stringify(snapshot())); S.savedAt = Date.now(); } catch (e) {} }
+  function applySave(o) {
+    Object.assign(S, { task: o.task || {}, log: o.log || [], notes: o.notes || [], mistakes: o.mistakes || 0, clock: o.clock || S.clock });
+    (o.ppe || []).forEach(k => farmer.wear(k));
+    (o.items || []).forEach(k => { const it = house.items[k]; if (!it) return; it.taken = true; if (it.model) it.model.visible = false; });
+    Object.entries(o.doors || {}).forEach(([k, v]) => { const d = house.doors[k]; if (d) { d.target = v; d.open = v; } });
+    Object.entries(o.lights || {}).forEach(([k, v]) => { const r = house.rooms[k]; if (r) r.on = v; });
+    Object.assign(house.cold, o.cold || {});
+    if (o.tractor) { const st = tractor.state; Object.assign(st, { x: o.tractor.x, z: o.tractor.z, yaw: o.tractor.yaw, hours: o.tractor.hours, fuel: o.tractor.fuel }); if (o.tractor.impl !== tractor.current.name) tractor.swap(); }
+    if (o.mask) G.load(o.mask); LAY.restore(o.lay);
+    if (o.P) api.teleport(o.P.x, o.P.z, o.P.yaw);
+    S.coverage = [G.coverage(0), G.coverage(1)]; renderNB(); }
+  function openStart() { const sv = loadSave();
+    const m = showModal(`<div class="rs-start"><small>BreedLab · Simulation 1</small><h2>Prepare and lay out Field C</h2>
+      <p>You are the trial officer at the BreedLab research station. Today you plan a maize variety trial, get ready in the farmhouse, check the seed cold room, plough and harrow Field C, then lay out and label its plots.</p>
+      <div class="rs-startbtns">${sv ? `<button class="ts-btn rs-resume">Resume where you left off</button><span class="ts-small">Saved ${esc(new Date(sv.at).toLocaleString([], { weekday: "short", hour: "2-digit", minute: "2-digit" }))}, ${Object.keys(sv.task || {}).length} of ${TASKS.length} tasks done</span>` : ""}
+        <button class="ts-btn ${sv ? "ghost" : ""} rs-new">Start a new trial</button></div>
+      <p class="ts-small rs-keyshelp">Move with W A S D, sprint with Shift, look by dragging, use things with E. B opens the field book and Esc opens the menu. Progress is saved in this browser.</p></div>`, true);
+    const r = m.querySelector(".rs-resume"); if (r) r.onclick = () => { hideModal(); S.started = true; applySave(sv); toast("Welcome back", "Your trial is where you left it.", "good"); };
+    m.querySelector(".rs-new").onclick = () => { if (sv && !m.querySelector(".rs-new").dataset.sure) { const b = m.querySelector(".rs-new"); b.dataset.sure = 1; b.textContent = "Start again and replace the saved trial"; return; }
+      if (sv) { try { localStorage.removeItem(SAVE_KEY); } catch (e) {} location.reload(); return; } openPlan(); }; }
+  function openPlan() { const ans = { obj: "", design: "", reps: "" };
+    const draw = (err) => { const m = showModal(`<div class="rs-plan"><small>Field card</small><h2>Plan the trial</h2>
+      <p>Six new maize varieties from the breeding programme (V1 to V6) and the station's check variety are ready for testing in Field C. The field falls by 3% towards a stream along its front edge, so the plots near the front stay wetter. Last season the same fertiliser was used everywhere. Trials here have had an error SD of about 0.28 t/ha, and the breeders want to detect a difference of 0.6 t/ha between two varieties.</p>
+      <label>What must the trial answer?<select data-k="obj">${[["", "Choose..."], ["yield", "Which of V1 to V6 out-yield the check, and by how much"], ["fert", "The best fertiliser rate for maize in Field C"], ["prove", "Show that V1 is the best variety"]].map(([v, t]) => `<option value="${v}"${ans.obj === v ? " selected" : ""}>${t}</option>`).join("")}</select></label>
+      <label>Experimental design<select data-k="design">${[["", "Choose..."], ["crd", "Completely randomised (CRD)"], ["rcbd", "Randomised complete block (RCBD), blocks across the slope"], ["split", "Split-plot"], ["alpha", "Alpha-lattice"], ["aug", "Augmented"]].map(([v, t]) => `<option value="${v}"${ans.design === v ? " selected" : ""}>${t}</option>`).join("")}</select></label>
+      <label>Replicates (blocks)<select data-k="reps">${["", "2", "3", "4", "6"].map(v => `<option value="${v}"${ans.reps === v ? " selected" : ""}>${v || "Choose..."}</option>`).join("")}</select></label>
+      ${err ? `<div class="rs-note"><b>${esc(err.title)}</b><p>${esc(err.body)}</p></div>` : ""}
+      <div class="ts-modal-foot"><span class="ts-small">Notes on your choices go in the field book.</span><button class="ts-btn rs-planok">Confirm the plan</button></div></div>`, true);
+      m.querySelectorAll("select").forEach(sel => sel.onchange = () => { ans[sel.dataset.k] = sel.value; });
+      m.querySelector(".rs-planok").onclick = () => {
+        if (!ans.obj || !ans.design || !ans.reps) return draw({ title: "Answer all three", body: "Choose the objective, the design and the number of replicates." });
+        if (ans.obj === "fert") { mistake("This is a variety trial", "The varieties are what is being compared; fertiliser is held the same on every plot. A fertiliser-rate trial would need rates as treatments."); return draw(S.lastNote); }
+        if (ans.obj === "prove") { mistake("A trial asks, it does not prove", "Set out to measure how all the entries perform against the check. Deciding the winner in advance invites bias in how plots are handled and scored."); return draw(S.lastNote); }
+        if (!LAY.chooseDesign(ans.design, +ans.reps)) return draw(S.lastNote);
+        logBook("Objective: compare grain yield of V1 to V6 with the check.");
+        hideModal(); S.started = true; saveGame(); toast("Plan saved", "Now get ready in the farmhouse. The tool store is the blue door.", "good"); }; };
+    draw(); }
+  function openMenu() { if (!S.started) return; saveGame();
+    const m = showModal(`<div class="rs-menu"><h2>Paused</h2><p class="ts-small">Your progress was saved just now.</p>
+      <button class="ts-btn rs-m-resume">Resume</button><button class="ts-btn ghost rs-m-book">Field book</button><button class="ts-btn ghost rs-m-restart">Restart the simulation</button><button class="ts-btn ghost rs-m-quit">Save and quit to the start screen</button></div>`, false);
+    m.querySelector(".rs-m-resume").onclick = hideModal; m.querySelector(".rs-m-book").onclick = openBook;
+    m.querySelector(".rs-m-restart").onclick = e => { const b = e.currentTarget; if (!b.dataset.sure) { b.dataset.sure = 1; b.textContent = "Restart and lose this trial's progress"; return; } try { localStorage.removeItem(SAVE_KEY); } catch (er) {} location.reload(); };
+    m.querySelector(".rs-m-quit").onclick = () => { saveGame(); location.reload(); }; }
+  $(".rs-menubtn").onclick = () => openMenu();
+
   // ---- tractor interactions
   const tInteract = [
     { id: "mount", r: 1.5, at: () => tractor.group.localToWorld(tractor.stepLocal.clone()), show: () => S.mode === "walk", label: () => "Climb onto the tractor", act: mount },
@@ -191,8 +250,9 @@ export function mount(el, opts = {}) {
     if (d < (A.k % 3 === 0 ? 2.2 : 0.9)) A.k++; }
 
   // ---- input
-  const ctrlHelp = () => S.mode === "drive" ? "W/S drive and reverse · A/D steer · L lower or raise · E engine · F climb down · drag to look" : "W A S D walk · Shift run · E use · drag to look · scroll to zoom · B field book";
-  const onKey = (e, down) => { if ($(".rs-over").classList.contains("show")) { if (down && e.key === "Escape") $(".rs-over").classList.remove("show"); return; }
+  const ctrlHelp = () => S.mode === "drive" ? "W/S drive and reverse · A/D steer · L lower or raise · E engine · F climb down · drag to look" : "W A S D move · Shift sprint · E use · drag to look · scroll to zoom · B field book";
+  const onKey = (e, down) => { if ($(".rs-over").classList.contains("show")) { if (down && e.key === "Escape" && !S.lock) $(".rs-over").classList.remove("show"); return; }
+    if (down && e.key === "Escape") { openMenu(); return; }
     const k = e.key.toLowerCase(); keys[k] = down; audio.unlock();
     if (S.mode === "drive") { const m = { w: "up", arrowup: "up", s: "down", arrowdown: "down", a: "left", arrowleft: "left", d: "right", arrowright: "right" }[k]; if (m && !S.autopilot) tractor.keys[m] = down ? 1 : 0; }
     if (!down) return;
@@ -245,9 +305,10 @@ export function mount(el, opts = {}) {
     let mx = 0, mz = 0; const fx = -Math.sin(cam.yaw), fz = -Math.cos(cam.yaw);
     if (ix || iz) { S.walkTarget = null; mx = fx * iz + fz * ix; mz = fz * iz - fx * ix; }
     else if (S.walkTarget) { const dx = S.walkTarget.x - P.x, dz = S.walkTarget.z - P.z, d = Math.hypot(dx, dz); if (d < 0.25) S.walkTarget = null; else { mx = dx / d; mz = dz / d; } }
-    const len = Math.hypot(mx, mz), run = keys.shift ? 2.0 : 1;
-    const target = len ? 1.35 * run : 0; farmer.vel += (target - farmer.vel) * Math.min(1, dt * 6);
-    if (len) { const want = Math.atan2(mx, mz); let d = want - farmer.yaw; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI; farmer.yaw += d * Math.min(1, dt * 9);
+    const len = Math.hypot(mx, mz);
+    // brisk jog by default (as in most third-person games), Shift to sprint; outdoors only, a walk inside the farmhouse
+    const indoor = !!house.roomAt(P.x, P.z), target = !len ? 0 : indoor ? 1.6 : keys.shift ? 6.0 : 3.4; farmer.vel += (target - farmer.vel) * Math.min(1, dt * 10);
+    if (len) { const want = Math.atan2(mx, mz); let d = want - farmer.yaw; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI; farmer.yaw += d * Math.min(1, dt * 14);
       [P.x, P.z] = collide(P.x + mx / len * farmer.vel * dt, P.z + mz / len * farmer.vel * dt); }
     const fy = floorAt(P.x, P.z); P.y += (fy - P.y) * Math.min(1, dt * 12);
     farmer.root.position.set(P.x, P.y, P.z);
@@ -297,7 +358,7 @@ export function mount(el, opts = {}) {
       if (S.coverage[0] > 0.05 && !S.ploughStarted) { S.ploughStarted = true; logBook("Started ploughing Field C along the slope contour."); }
       if (S.coverage[0] >= 0.7) complete("plough", "Field C ploughed (" + Math.round(S.coverage[0] * 100) + "%).");
       if (S.coverage[1] >= 0.7) complete("harrow", "Field C harrowed (" + Math.round(S.coverage[1] * 100) + "%). Ready for layout.");
-      nbT++; if (nbT % 3 === 0) renderNB(); }
+      nbT++; if (nbT % 3 === 0) renderNB(); if (nbT % 20 === 0) saveGame(); }
     LAY.tick(dt0, P);
     near.cur = findNear();
     const pr = $(".rs-prompt"); if (near.cur && !$(".rs-over").classList.contains("show")) { pr.innerHTML = `<kbd>E</kbd> ${esc(near.cur.label())}${S.mode === "drive" ? ` &nbsp; <kbd>L</kbd> ${st.liftTarget ? "Lower the " : "Raise the "}${esc(tractor.current.name)} &nbsp; <kbd>F</kbd> Climb down` : ""}`; pr.classList.add("show"); } else pr.classList.remove("show");
@@ -315,6 +376,6 @@ export function mount(el, opts = {}) {
     press(k, down = true) { onKey({ key: k, preventDefault() {} }, down); },
     walkTo(x, z) { S.walkTarget = { x, z }; }, act(id) { const i = allInteract().find(k => k.id === id); if (i) { near.cur = i; useNearest(); } return !!i; }, mount, use() { near.cur = findNear(); useNearest(); }, near: () => near.cur && near.cur.id,
     teleport(x, z, yaw) { P.x = x; P.z = z; P.y = floorAt(x, z); if (yaw !== undefined) { farmer.yaw = yaw; cam.yaw = yaw + Math.PI; } cam.cur.set(0, 0, 0); cam.look.set(0, 0, 0); },
-    LAY, startAuto, stopAuto, openBook, toast, complete, renderNB, dismount };
+    LAY, openStart, openPlan, openMenu, saveGame, snapshot, applySave, startAuto, stopAuto, openBook, toast, complete, renderNB, dismount };
   return api;
 }

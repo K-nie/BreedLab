@@ -5,8 +5,8 @@ import * as THREE from "three";
 import { canvasTex } from "./assets.js";
 import { terrainH, FIELD } from "./ground.js";
 
+export const DESIGN_TASK = { id: "design", t: "Plan the trial: state the objective and choose the design and number of replicates." };
 export const LAYOUT_TASKS = [
-  { id: "design", t: "Read the field card and choose the design and number of replicates." },
   { id: "kit", t: "Collect the layout kit from the tool store: pegs and mallet, string reel, ticket tin and plot stakes." },
   { id: "base", t: "Run the tape along the front edge to lay the base line." },
   { id: "square", t: "Square the left corner with the 3-4-5 method." },
@@ -120,7 +120,7 @@ export function buildLayout(ctx) {
     if (Object.keys(kit).every(i => S.kit[i])) complete("kit", "Layout kit collected: tape, pegs and mallet, string reel, ticket tin and stakes."); ctx.renderNB(); }
   const hasTape = () => ctx.hasTape();
   function baseLine(which) {
-    if (!S.design) return mistake("Choose the design first", "The layout depends on the design: how many blocks, which way they run and how many plots each holds. Read the field card in the sidebar.");
+    if (!S.design) return mistake("Choose the design first", "The layout depends on the design: how many blocks, which way they run and how many plots each holds. Open the menu and plan the trial first.");
     if (!hasTape()) return mistake("Fetch the tape measure", "The base line is measured with the 30 m tape. It is on the back shelf of the tool store.");
     if (!S.kit.pegs) return mistake("Fetch the pegs first", "You will need pegs to mark the corners as you measure. Collect the layout kit from the tool store.");
     if (S.base === 0 && which === "FL") { S.base = 1; audio && audio.click(); toast("Tape hooked on the left corner", "Walk to the right corner pole and pull the tape tight.", "good"); ctx.renderNB(); return; }
@@ -201,11 +201,7 @@ export function buildLayout(ctx) {
 
   // ---------------------------------------------------------------- sidebar content
   function card() {
-    if (!ctx.task("harrow")) return "";
-    if (!S.design) return `<div class="ts-card rs-fieldcard"><b>Field card: Field C</b><p>Six new maize varieties (V1 to V6) and the station's check variety are to be compared for grain yield. Field C falls by 3% towards the stream at its front edge, so plots near the front are wetter. Last season's trials here had an error SD of about 0.28 t/ha, and the breeders want to detect a 0.6 t/ha difference.</p>
-      <label>Design<select class="rs-design">${[["", "Choose..."], ["crd", "Completely randomised (CRD)"], ["rcbd", "Randomised complete block (RCBD), blocks across the slope"], ["split", "Split-plot"], ["alpha", "Alpha-lattice"], ["aug", "Augmented"]].map(([v, t]) => `<option value="${v}"${S.dDraft === v ? " selected" : ""}>${t}</option>`).join("")}</select></label>
-      <label>Replicates<select class="rs-reps">${["", "2", "3", "4", "6"].map(v => `<option value="${v}"${S.rDraft === v ? " selected" : ""}>${v || "Choose..."}</option>`).join("")}</select></label>
-      <button class="ts-btn rs-design-ok">Confirm design</button></div>`;
+    if (!S.design || !ctx.task("pegs")) return S.design ? `<div class="ts-card"><b>Your plan</b><p>RCBD, 4 blocks across the slope, 7 entries (V1 to V6 and the check), 28 plots of 3.75 m x 5 m with 1 m alleys.</p></div>` : "";
     const g = grid();
     const map = `<div class="rs-map">${Array.from({ length: g.reps }, (_, r) => g.reps - 1 - r).map(r => `<div class="rs-map-row"><i>B${r + 1}</i>${Array.from({ length: NC }, (_, c) => { const i = r * NC + c, v = S.labels[i]; return `<span class="${v ? (v === "Check" ? "chk" : "on") : ""}">${v ? esc(v) : (r + 1) * 100 + c + 1}</span>`; }).join("")}</div>`).join("")}<small>Stream side (front, downhill)</small></div>`;
     return `<div class="ts-card"><b>Field map, RCBD, 4 blocks</b>${map}</div>`; }
@@ -216,5 +212,13 @@ export function buildLayout(ctx) {
     const au = root.querySelector(".rs-autolabel"); if (au) au.onclick = () => { autoLabel(); ctx.renderNB(); }; }
   const foot = () => ctx.task("strings") && !ctx.task("label") && Object.keys(S.labels).length >= NC && !S.auto ? `<button class="ts-btn ghost rs-autolabel">Let the technician label the other blocks</button>` : "";
   const esc = s => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;");
-  return { S, interact, tick, card, foot, bind, grid, chooseDesign, pickKit, autoLabel, X0, ZF, WIDTH };
+  function save() { return { design: S.design, reps: S.reps, kit: S.kit, base: S.base === 2 ? 2 : 0, square: S.square, pegsDone: !!ctx.task("pegs"), strings: S.strings, labels: S.labels, hats: S.hats }; }
+  function restore(o) { if (!o || !o.design) return; S.design = o.design; S.reps = o.reps; S.hats = o.hats || []; S.kit = o.kit || {};
+    for (const id of Object.keys(kit)) if (S.kit[id]) kit[id].g.visible = false;
+    if (o.base === 2) { S.base = 2; if (!o.pegsDone) { tapeMesh = line(FL.clone().setY(Y(FL.x, FL.z) + 0.05), FR.clone().setY(Y(FR.x, FR.z) + 0.05), tapeM, 0.01); if (!o.square) sqMarks.forEach(f => { f.visible = true; }); } }
+    if (o.square) { S.square = true; const b = SQ[1]; peg(b.x, b.z, red, 0.45); }
+    if (o.pegsDone) { S.task_pegs = true; buildCornerPegs(1e6); buildSidePegs(); }
+    (o.strings || []).forEach(na => { S.strings.push(na); const z = grid().alleys[na - 1]; line(new THREE.Vector3(X0 - 1.2, Y(X0 - 1.2, z) + 0.2, z), new THREE.Vector3(X0 + WIDTH + 1.2, Y(X0 + WIDTH + 1.2, z) + 0.2, z), twine, 0.004); });
+    const g = grid(); Object.keys(o.labels || {}).forEach(i => { S.labels[i] = o.labels[i]; stake(g.plots[+i], o.labels[i]); }); }
+  return { S, save, restore, interact, tick, card, foot, bind, grid, chooseDesign, pickKit, autoLabel, X0, ZF, WIDTH };
 }

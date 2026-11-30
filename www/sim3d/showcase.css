@@ -34,3 +34,13 @@
 .rs-map-row span.on { background: #e3efe6; color: #1f5f3a; font-weight: 600; }
 .rs-map-row span.chk { background: #f6e2dc; color: #a0301d; font-weight: 600; }
 .rs-map small { font-size: 11px; color: #6e6e73; text-align: center; margin-top: 2px; }
+.rs-menubtn { position: absolute; top: 14px; right: 14px; z-index: 4; font: 600 13px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; padding: 7px 16px; border-radius: 999px; border: 0; background: rgba(255,255,255,.82); color: #1d1d1f; backdrop-filter: blur(12px); cursor: pointer; }
+.rs-menubtn:hover { background: #fff; }
+.rs-start small, .rs-plan small { color: #6e6e73; font-size: 13px; }
+.rs-start h2, .rs-plan h2, .rs-menu h2 { margin: 4px 0 10px; font-size: 26px; letter-spacing: -.01em; }
+.rs-startbtns { display: grid; gap: 8px; margin: 18px 0 10px; max-width: 360px; }
+.rs-plan label { display: grid; gap: 5px; margin-top: 12px; font-size: 14px; color: #3a3a3c; }
+.rs-plan select { font: inherit; font-size: 15px; padding: 9px 10px; border-radius: 10px; border: 1px solid #d2d2d7; background: #fff; color: #1d1d1f; }
+.rs-note { margin-top: 14px; padding: 12px 14px; border-radius: 12px; background: #fdf1e7; color: #6b3410; }
+.rs-note p { margin: 4px 0 0; font-size: 14px; }
+.rs-menu { display: grid; gap: 8px; max-width: 340px; margin: 0 auto; }
